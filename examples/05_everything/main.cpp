@@ -9,6 +9,7 @@
 
 #include "example_board.h"
 #include "example_screen.h"
+#include "mymenu/menu_bpm.h"           // midihelpers: LoopMarkerPanel
 #include "menuitems.h"
 #include "menuitems_numbers.h"
 #include "menuitems_lambda.h"
@@ -92,6 +93,7 @@ void setup() {
 
 	// menu (as 04)
 	example_screen_begin();
+	menu->add_pinned(new LoopMarkerPanel(LOOP_LENGTH_TICKS, PPQN));    // where in the phrase we are
 	menu->add(new DirectNumberControl<uint8_t>("Tempo", &bpm, bpm, 40, 240));
 	menu->add(new LambdaNumberControl<float>("Density",
 		[](float v) { density->updateValueFromNormal(v); },    // where the modulation starts from

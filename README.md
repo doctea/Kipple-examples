@@ -16,7 +16,7 @@ a picture.
 | [03_modulated_drums](examples/03_modulated_drums/main.cpp) | The drums, with an LFO and a pot changing how busy they are | ✓ | ✓ | ✓ | ✓ | | |
 | [04_menu](examples/04_menu/main.cpp) | The chords, with a screen to change tempo, key and scale | ✓ | ✓ | | | ✓ | |
 | [05_everything](examples/05_everything/main.cpp) | Modulated drums with a menu, saving settings to flash | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| [06_sequencers](examples/06_sequencers/main.cpp) | A tour of seqlib: Euclidean patterns and their pages, a Turing machine, FlexiArps following the chords, shuffle. Uses midihelpers' real clock (uClock) | ✓ | ✓ | ✓ | ✓ | ✓ | |
+| [06_sequencers](examples/06_sequencers/main.cpp) | A tour of seqlib: Euclidean patterns and their pages, a Turing machine, FlexiArps following the chords, shuffle, and a dozen modulation sources. Uses midihelpers' real clock (uClock) | ✓ | ✓ | ✓ | ✓ | ✓ | |
 
 What the libraries do:
 
@@ -83,7 +83,7 @@ and it shows up as a USB MIDI device called "Kipple example".
 
 | Part | Pico 2 pins | Used by |
 |---|---|---|
-| Pot (or CV through a divider), 0–3.3 V | GP26 | 03, 05 |
+| Pot (or CV through a divider), 0–3.3 V | GP26 | 03, 05, 06 |
 | ST7789 screen, 240×320, SPI | SCK GP18, MOSI GP19, CS GP17, DC GP16, RST GP20 | 04, 05, 06 |
 | Rotary encoder | A GP2, B GP3 | 04, 05, 06 |
 | Encoder push switch, to GND | GP4 | 04, 05, 06 |

@@ -31,8 +31,9 @@ const EXAMPLES = {
 	},
 	'06_sequencers': {
 		title: '06 sequencers',
-		description: 'All of seqlib: Euclidean patterns with their circle, grid and mutation pages, a Turing machine melody, FlexiArps following the chords, and swing from the shuffle page. Turn from the page title to look through the pages.',
+		description: 'All of seqlib: Euclidean patterns with their circle, grid and mutation pages, a Turing machine melody, FlexiArps following the chords, swing from the shuffle page, and lots of modulation sources (LFOs, randoms, bar ramps, the Turing machine and the pot), some already connected. Turn from the page title to look through the pages.',
 		screen: true,
+		pot: true,
 		bass_channel: 3,
 	},
 };

@@ -1,7 +1,7 @@
 // 06 sequencers: a tour of seqlib, with its own menu pages for everything.
 // Libraries: midihelpers, seqlib, parameters, mymenu (+ foundling)
 // Build flags: -DUSE_UCLOCK -DENABLE_SHUFFLE -DENABLE_SCALES -DENABLE_TIME_SIGNATURE
-//              -DENABLE_EUCLIDIAN -DENABLE_PARAMETERS (and the screen flags)
+//              -DENABLE_EUCLIDIAN -DENABLE_PARAMETERS -DENABLE_CV_INPUT (and the screen flags)
 //
 // - Euclidean patterns for a drum kit, a bass line and a chord output, with seqlib's pattern
 //   pages: the circle, the grid, locks and mutation settings.
@@ -11,6 +11,11 @@
 // - midihelpers' Conductor holding the harmony: here it moves through I-V-vi-IV, one chord a
 //   bar, and the chords, bass and arps follow it. Its page lets you change key and scale.
 // - Shuffle (swing), with its own page to draw the template and set the amount.
+// - Modulation sources from the parameters library: a pot (or CV) input, tempo-synced and free
+//   LFOs, random steps at several rates, ramps locked to the bar and phrase, and the Turing
+//   machine. A few are connected below so you can hear them; every parameter has three
+//   modulation slots in its menu page for more. A new slot starts at 0%: turn its amount up.
+// - The loop marker along the top, showing where in the phrase you are.
 //
 // Unlike 01-05 this uses midihelpers' real clock, which runs uClock: shuffle lives in uClock.
 // On the Pico, uClock ticks from a hardware timer interrupt, so on_tick() runs there and the
@@ -28,6 +33,11 @@
 #include "outputs/output_flexiarp.h"
 #include "sequencer/shuffle.h"
 #include "ParameterManager.h"
+#include "voltage_sources/ArduinoPinVoltageSource.h"
+#include "parameter_inputs/VoltageParameterInput.h"
+#include "parameter_inputs/VirtualParameterInput.h"
+#include "parameter_inputs/BarLockParameterInputs.h"
+#include "mymenu/menu_bpm.h"           // midihelpers: LoopMarkerPanel
 #include "menuitems_numbers.h"
 #include "menuitems_lambda.h"
 
@@ -65,6 +75,49 @@ void set_starting_pattern(EuclidianSequencer *euclidian, const char *label, int 
 }
 
 void on_tick(uint32_t tick);
+
+// Modulation sources. On the Pico the extra LFOs and randoms are "lightweight" (no display), as
+// Microlidian does to save memory; the desktop and browser builds have room for the displays.
+void setup_modulation_sources() {
+	VoltageSourceBase *pot_source = parameter_manager->addVoltageSource(
+		new ArduinoPinVoltageSource(0, PIN_POT, 0.0f, 3.3f)
+	);
+	parameter_manager->addInput(new VoltageParameterInput((char*)"Pot", "CV", pot_source, 0.005f, UNIPOLAR));
+
+	parameter_manager->addInput(makeVirtualParameterInput((char*)"LFO sync", "LFOs", LFO_LOCKED));
+	parameter_manager->addInput(makeVirtualParameterInput((char*)"LFO free", "LFOs", LFO_FREE));
+	parameter_manager->addInput(makeVirtualParameterInput((char*)"Random", "Rands", RAND));
+
+	#if defined(DESKTOP_SIM)
+		const bool light = false;
+	#else
+		const bool light = true;
+	#endif
+	parameter_manager->addInput(makeVirtualParameterInput((char*)"Rand step", "Rands", RAND, 4.0f, 0.0f, TICKS_PER_STEP, light));
+	parameter_manager->addInput(makeVirtualParameterInput((char*)"Rand beat", "Rands", RAND, 4.0f, 0.0f, PPQN, light));
+	parameter_manager->addInput(makeVirtualParameterInput((char*)"Rand bar", "Rands", RAND, 4.0f, 0.0f, PPQN * BEATS_PER_BAR, light));
+	parameter_manager->addInput(makeVirtualParameterInput((char*)"Rand phrase", "Rands", RAND, 4.0f, 0.0f, PPQN * BEATS_PER_PHRASE, light));
+	parameter_manager->addInput(makeVirtualParameterInput((char*)"LFO 1bar", "E-LFOs", LFO_LOCKED, 1.0f, 0.0f, 0, light));
+	parameter_manager->addInput(makeVirtualParameterInput((char*)"LFO 2bar", "E-LFOs", LFO_LOCKED, 2.0f, 0.0f, 0, light));
+	parameter_manager->addInput(makeVirtualParameterInput((char*)"LFO phrase", "E-LFOs", LFO_LOCKED, 4.0f, 0.0f, 0, light));
+
+	parameter_manager->addInput(new BarLockParameterInput((char*)"BarRise", BARLOCK_RISE_LOG));
+	parameter_manager->addInput(new BarLockParameterInput((char*)"BarFall", BARLOCK_FALL_EXP));
+	parameter_manager->addInput(new BarLockParameterInput((char*)"L-BRise", BARLOCK_LAST_BEAT_RISE));
+	parameter_manager->addInput(new BarLockParameterInput((char*)"PhrRise", BARLOCK_PHRASE_RISE));
+	parameter_manager->addInput(new BarLockParameterInput((char*)"PhrFall", BARLOCK_PHRASE_FALL));
+}
+
+// Connect a source to a parameter at an amount you can hear (0..1).
+void connect(const char *parameter_name, const char *input_name, float amount) {
+	FloatParameter *parameter = parameter_manager->getParameterForName(parameter_name);
+	BaseParameterInput *input = parameter_manager->getInputForName(input_name);
+	if (parameter == nullptr || input == nullptr) {
+		Serial_printf("connect(): no parameter '%s' or input '%s'\n", parameter_name, input_name);
+		return;
+	}
+	parameter->connect_input(input, amount);
+}
 
 void setup() {
 	Serial.begin(115200);
@@ -108,9 +161,16 @@ void setup() {
 	turing->add_pattern(tm_pattern);
 	multi->addSequencer(turing);
 
+	setup_modulation_sources();
 	parameter_manager->addInput(tm_pattern);     // the Turing machine is also a modulation source
 	parameter_manager->addParameters(shuffle_pattern_wrapper.getParameters());
 	sequencer->getParameters();
+
+	// A few connections to start with, so the modulation is audible straight away.
+	connect("Global density 0", "LFO 2bar", 0.4f);     // kick, stick, clap, snare and crash breathe
+	connect("Global density 2", "Rand beat", 0.5f);    // hats and cymbals vary beat by beat
+	connect("Global density 3", "TM", 0.6f);           // bass, chords and arps follow the Turing machine
+	connect("Global density 1", "Pot", 0.8f);          // toms and tambourine: on the pot
 
 	setup_uclock(on_tick, uClock.PPQN_24);       // midihelpers' clock: calls on_tick() 24 times a beat
 	set_bpm(START_BPM);
@@ -121,6 +181,7 @@ void setup() {
 
 	// Menu: a page for tempo, then the pages each part makes for itself.
 	example_screen_begin();
+	menu->add_pinned(new LoopMarkerPanel(LOOP_LENGTH_TICKS, PPQN));    // where in the phrase we are
 	menu->add(new LambdaNumberControl<float>(
 		"Tempo",
 		[](float v) { set_bpm(v); },
@@ -140,6 +201,8 @@ void setup() {
 		| Euclidian::COMBINE_PATTERN_MODULATION_WITH_PATTERN
 	);
 	output_processor->create_menu_items(true);   // outputs on one page: on/off and their settings
+	parameter_manager->addAllParameterInputMenuItems(menu, true);   // a page per modulation source
+	parameter_manager->addAllParameterInputOverviews(menu);         // and overviews of each group
 	menu->select_page(0);
 	menu->start();
 

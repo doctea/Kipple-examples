@@ -7,6 +7,7 @@
 
 #include "example_board.h"
 #include "example_screen.h"
+#include "mymenu/menu_bpm.h"           // midihelpers: LoopMarkerPanel
 #include "scales.h"
 #include "chord_player.h"
 #include "menuitems.h"
@@ -41,6 +42,7 @@ void setup() {
 	player.set_scale(key_scale);
 
 	example_screen_begin();     // display, encoder, buttons and an empty Menu
+	menu->add_pinned(new LoopMarkerPanel(LOOP_LENGTH_TICKS, PPQN));    // where in the phrase we are
 
 	menu->add(new DirectNumberControl<uint8_t>("Tempo", &bpm, bpm, 40, 240));
 	menu->add(new LambdaScaleMenuItemBar(
