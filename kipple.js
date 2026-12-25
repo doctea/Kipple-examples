@@ -313,10 +313,16 @@ $('pot').addEventListener('input', (event) => {
 });
 
 $('start').addEventListener('click', () => {
-	start_audio();
-	audio.resume();
 	$('start').hidden = true;
-	$('screen').focus();
+	try {
+		start_audio();
+		audio.resume();
+	}
+	catch (error) {
+		$('description').textContent += ' (No sound: this browser has no Web Audio.)';
+	}
+	if (example.screen)
+		$('screen').focus();
 });
 
 // ─── screen ──────────────────────────────────────────────────────────────────
