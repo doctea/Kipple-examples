@@ -1,0 +1,371 @@
+// The page around an example compiled with web/build.sh: screen, controls, sound and MIDI.
+
+'use strict';
+
+const EXAMPLES = {
+	'01_chords': {
+		title: '01 chords',
+		description: 'A chord progression, I–V–vi–IV in C major, with the bass note on its own channel. midihelpers builds the chords and picks the inversions.',
+	},
+	'02_drums': {
+		title: '02 drums',
+		description: 'Euclidean drum patterns from seqlib, mutating every phrase.',
+	},
+	'03_modulated_drums': {
+		title: '03 modulated drums',
+		description: 'The drums again, with a slow LFO and the pot both connected to the overall density through the parameters library. Move the pot.',
+		pot: true,
+	},
+	'04_menu': {
+		title: '04 menu',
+		description: 'The chords, with a mymenu screen to change tempo, key and scale. Select a control to edit it, turn to change it, Back to finish.',
+		screen: true,
+	},
+	'05_everything': {
+		title: '05 everything',
+		description: 'Modulated drums with a menu, and settings you can save and load (in the browser they only last until you reload).',
+		screen: true,
+		pot: true,
+	},
+};
+
+const LOOKAHEAD_MS = 30;     // every message is played this far ahead, minus how late it was
+const DRUM_CHANNEL = 9;      // MIDI channel 10
+
+const params = new URLSearchParams(location.search);
+let name = params.get('example');
+if (!EXAMPLES[name])
+	name = '04_menu';
+const example = EXAMPLES[name];
+
+let kipple = null;           // the Emscripten module, once loaded
+let output = null;           // a Web MIDI output, or null for the built-in synth
+
+// ─── page setup ──────────────────────────────────────────────────────────────
+
+const $ = (id) => document.getElementById(id);
+
+for (const [key, info] of Object.entries(EXAMPLES)) {
+	const link = document.createElement('a');
+	link.href = '?example=' + key;
+	link.textContent = info.title;
+	if (key === name)
+		link.className = 'current';
+	$('examples').append(link);
+}
+$('title').textContent = example.title;
+$('description').textContent = example.description;
+$('screen').hidden = !example.screen;
+$('controls').hidden = !example.screen;
+$('keys').hidden = !example.screen;
+$('no-screen').hidden = !!example.screen;
+$('pot-box').hidden = !example.pot;
+
+// ─── notes log ───────────────────────────────────────────────────────────────
+
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const log_lines = [];
+
+function log_note(channel, note, velocity) {
+	const label = NOTE_NAMES[note % 12] + (Math.floor(note / 12) - 1);
+	log_lines.unshift(`ch${String(channel + 1).padEnd(3)} ${label.padEnd(4)} vel ${velocity}`);
+	log_lines.length = Math.min(log_lines.length, 14);
+}
+
+setInterval(() => { $('log').textContent = log_lines.join('\n'); }, 100);
+
+// ─── built-in synth ──────────────────────────────────────────────────────────
+
+let audio = null;
+let noise = null;
+const voices = new Map();    // "channel:note" -> { osc, gain }
+
+function start_audio() {
+	if (audio)
+		return;
+	audio = new AudioContext();
+	noise = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
+	const samples = noise.getChannelData(0);
+	for (let i = 0; i < samples.length; i++)
+		samples[i] = Math.random() * 2 - 1;
+}
+
+function envelope(gain, when, level, decay) {
+	gain.gain.setValueAtTime(0.0001, when);
+	gain.gain.exponentialRampToValueAtTime(level, when + 0.003);
+	gain.gain.exponentialRampToValueAtTime(0.0001, when + decay);
+}
+
+function play_noise(when, level, decay, filter_type, frequency) {
+	const source = audio.createBufferSource();
+	source.buffer = noise;
+	const filter = audio.createBiquadFilter();
+	filter.type = filter_type;
+	filter.frequency.value = frequency;
+	const gain = audio.createGain();
+	envelope(gain, when, level, decay);
+	source.connect(filter).connect(gain).connect(audio.destination);
+	source.start(when);
+	source.stop(when + decay + 0.05);
+}
+
+function play_tone(when, level, decay, from_hz, to_hz) {
+	const osc = audio.createOscillator();
+	osc.frequency.setValueAtTime(from_hz, when);
+	osc.frequency.exponentialRampToValueAtTime(to_hz, when + decay);
+	const gain = audio.createGain();
+	envelope(gain, when, level, decay);
+	osc.connect(gain).connect(audio.destination);
+	osc.start(when);
+	osc.stop(when + decay + 0.05);
+}
+
+// General MIDI drum notes, roughly.
+function play_drum(note, velocity, when) {
+	const level = 0.15 + 0.5 * velocity / 127;
+	if (note === 35 || note === 36)
+		play_tone(when, level, 0.25, 150, 40);
+	else if (note === 38 || note === 40) {
+		play_noise(when, level * 0.6, 0.15, 'bandpass', 1800);
+		play_tone(when, level * 0.4, 0.1, 220, 160);
+	}
+	else if (note === 39)
+		play_noise(when, level * 0.7, 0.12, 'bandpass', 1200);
+	else if (note === 42 || note === 44)
+		play_noise(when, level * 0.35, 0.05, 'highpass', 7000);
+	else if (note === 46)
+		play_noise(when, level * 0.35, 0.3, 'highpass', 7000);
+	else if (note === 49 || note === 57 || note === 51 || note === 59)
+		play_noise(when, level * 0.3, 0.8, 'highpass', 5000);
+	else if (note >= 41 && note <= 50)
+		play_tone(when, level * 0.7, 0.2, 60 + (note - 41) * 18, 50 + (note - 41) * 12);
+	else
+		play_noise(when, level * 0.3, 0.03, 'bandpass', 300 + note * 40);
+}
+
+function synth_note_on(channel, note, velocity, when) {
+	if (channel === DRUM_CHANNEL) {
+		play_drum(note, velocity, when);
+		return;
+	}
+	synth_note_off(channel, note, when);
+	const osc = audio.createOscillator();
+	osc.type = 'triangle';
+	if (channel === 1)       // the bass channel in 01 and 04
+		osc.type = 'sawtooth';
+	osc.frequency.value = 440 * Math.pow(2, (note - 69) / 12);
+	const filter = audio.createBiquadFilter();
+	filter.type = 'lowpass';
+	filter.frequency.value = 2200;
+	const gain = audio.createGain();
+	const level = 0.04 + 0.08 * velocity / 127;
+	gain.gain.setValueAtTime(0.0001, when);
+	gain.gain.exponentialRampToValueAtTime(level, when + 0.01);
+	gain.gain.exponentialRampToValueAtTime(level * 0.6, when + 0.4);
+	osc.connect(filter).connect(gain).connect(audio.destination);
+	osc.start(when);
+	voices.set(channel + ':' + note, { osc, gain });
+}
+
+function synth_note_off(channel, note, when) {
+	const key = channel + ':' + note;
+	const voice = voices.get(key);
+	if (!voice)
+		return;
+	voices.delete(key);
+	voice.gain.gain.cancelScheduledValues(when);
+	voice.gain.gain.setTargetAtTime(0.0001, when, 0.06);
+	voice.osc.stop(when + 0.4);
+}
+
+// ─── MIDI from the example ───────────────────────────────────────────────────
+
+function on_midi(status, data1, data2, late_ms) {
+	const delay_ms = LOOKAHEAD_MS - Math.min(Math.max(late_ms, 0), LOOKAHEAD_MS);
+	const type = status & 0xF0;
+	const channel = status & 0x0F;
+	const is_note_on = type === 0x90 && data2 > 0;
+	if (is_note_on)
+		log_note(channel, data1, data2);
+
+	if (output) {
+		output.send([status, data1, data2], performance.now() + delay_ms);
+		return;
+	}
+	if (!audio || audio.state !== 'running')
+		return;
+	const when = audio.currentTime + delay_ms / 1000;
+	if (is_note_on)
+		synth_note_on(channel, data1, data2, when);
+	else if (type === 0x80 || type === 0x90)
+		synth_note_off(channel, data1, when);
+}
+
+// ─── Web MIDI outputs ────────────────────────────────────────────────────────
+
+$('midi').addEventListener('click', async () => {
+	if (!navigator.requestMIDIAccess) {
+		alert('This browser has no Web MIDI. Try Chrome, Edge or Firefox.');
+		return;
+	}
+	try {
+		const access = await navigator.requestMIDIAccess();
+		const select = $('output');
+		for (const port of access.outputs.values()) {
+			const option = document.createElement('option');
+			option.value = port.id;
+			option.textContent = port.name;
+			option.port = port;
+			select.append(option);
+		}
+		if (access.outputs.size === 0)
+			alert('No MIDI outputs found.');
+		$('midi').hidden = true;
+	}
+	catch (error) {
+		alert('MIDI access was refused: ' + error.message);
+	}
+});
+
+$('output').addEventListener('change', (event) => {
+	const option = event.target.selectedOptions[0];
+	all_notes_off();
+	output = option.port || null;
+});
+
+function all_notes_off() {
+	for (const key of [...voices.keys()]) {
+		const [channel, note] = key.split(':').map(Number);
+		synth_note_off(channel, note, audio.currentTime);
+	}
+	if (output) {
+		for (let channel = 0; channel < 16; channel++)
+			output.send([0xB0 | channel, 123, 0]);
+	}
+}
+
+// ─── controls ────────────────────────────────────────────────────────────────
+
+function turn(clicks) {
+	if (kipple)
+		kipple._kipple_turn(clicks);
+}
+
+function hold(button_id, which) {
+	const button = $(button_id);
+	const set = (down) => {
+		button.classList.toggle('down', down);
+		if (kipple)
+			kipple._kipple_button(which, down ? 1 : 0);
+	};
+	button.addEventListener('pointerdown', (event) => { button.setPointerCapture(event.pointerId); set(true); });
+	button.addEventListener('pointerup', () => set(false));
+	button.addEventListener('pointercancel', () => set(false));
+}
+
+$('left').addEventListener('click', () => turn(-1));
+$('right').addEventListener('click', () => turn(1));
+hold('select', 0);
+hold('back', 1);
+
+const KEY_BUTTONS = { Enter: 0, ' ': 0, Escape: 1, Backspace: 1 };
+const held_keys = new Set();
+
+document.addEventListener('keydown', (event) => {
+	if (!example.screen || event.target.tagName === 'SELECT' || event.target.tagName === 'INPUT')
+		return;
+	if (event.key === 'ArrowRight' || event.key === 'ArrowUp')
+		turn(1);
+	else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown')
+		turn(-1);
+	else if (event.key in KEY_BUTTONS && !held_keys.has(event.key)) {
+		held_keys.add(event.key);
+		if (kipple)
+			kipple._kipple_button(KEY_BUTTONS[event.key], 1);
+	}
+	else
+		return;
+	event.preventDefault();
+});
+
+document.addEventListener('keyup', (event) => {
+	if (!held_keys.delete(event.key))
+		return;
+	if (kipple)
+		kipple._kipple_button(KEY_BUTTONS[event.key], 0);
+});
+
+let wheel_total = 0;
+$('screen').addEventListener('wheel', (event) => {
+	event.preventDefault();
+	wheel_total += event.deltaY;
+	while (Math.abs(wheel_total) >= 60) {
+		const clicks = Math.sign(wheel_total);
+		turn(clicks);
+		wheel_total -= clicks * 60;
+	}
+}, { passive: false });
+
+$('pot').addEventListener('input', (event) => {
+	$('pot-value').textContent = event.target.value;
+	if (kipple)
+		kipple._kipple_pot(Number(event.target.value));
+});
+
+$('start').addEventListener('click', () => {
+	start_audio();
+	audio.resume();
+	$('start').hidden = true;
+	$('screen').focus();
+});
+
+// ─── screen ──────────────────────────────────────────────────────────────────
+
+const canvas = $('screen');
+const context = canvas.getContext('2d');
+let image = null;
+
+function draw() {
+	requestAnimationFrame(draw);
+	if (!kipple || !example.screen)
+		return;
+	const pointer = kipple._kipple_framebuffer();
+	if (!pointer)
+		return;
+	const width = kipple._kipple_width();
+	const height = kipple._kipple_height();
+	if (canvas.width !== width || canvas.height !== height || !image) {
+		canvas.width = width;
+		canvas.height = height;
+		canvas.style.width = width + 'px';
+		canvas.style.height = height + 'px';
+		image = context.createImageData(width, height);
+	}
+	const pixels = kipple.HEAPU16.subarray(pointer >> 1, (pointer >> 1) + width * height);
+	const rgba = image.data;
+	for (let i = 0, j = 0; i < pixels.length; i++, j += 4) {
+		const c = pixels[i];
+		rgba[j] = ((c >> 11) & 31) * 255 / 31;
+		rgba[j + 1] = ((c >> 5) & 63) * 255 / 63;
+		rgba[j + 2] = (c & 31) * 255 / 31;
+		rgba[j + 3] = 255;
+	}
+	context.putImageData(image, 0, 0);
+}
+
+// ─── load the example ────────────────────────────────────────────────────────
+
+const script = document.createElement('script');
+script.src = name + '.js';
+script.onload = async () => {
+	kipple = await createKipple({
+		onMidi: on_midi,
+		print: (text) => console.log(text),
+		printErr: (text) => console.warn(text),
+	});
+	requestAnimationFrame(draw);
+};
+script.onerror = () => {
+	$('description').textContent = `Couldn't load ${name}.js. Build it with web/build.sh first.`;
+};
+document.head.append(script);
