@@ -49,6 +49,7 @@ void setup() {
 
 void loop() {
 	midi_out.poll();
+	sequencer->on_loop(ticks);     // applies pattern changes (mutations) outside the clock
 	while (example_clock_tick(BPM)) {
 		sequencer->on_tick(ticks);
 		if (is_bpm_on_sixteenth(ticks))

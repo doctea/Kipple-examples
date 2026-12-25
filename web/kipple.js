@@ -6,6 +6,7 @@ const EXAMPLES = {
 	'01_chords': {
 		title: '01 chords',
 		description: 'A chord progression, I–V–vi–IV in C major, with the bass note on its own channel. midihelpers builds the chords and picks the inversions.',
+		bass_channel: 2,
 	},
 	'02_drums': {
 		title: '02 drums',
@@ -20,12 +21,19 @@ const EXAMPLES = {
 		title: '04 menu',
 		description: 'The chords, with a mymenu screen to change tempo, key and scale. Select a control to edit it, turn to change it, Back to finish.',
 		screen: true,
+		bass_channel: 2,
 	},
 	'05_everything': {
 		title: '05 everything',
 		description: 'Modulated drums with a menu, and settings you can save and load (in the browser they only last until you reload).',
 		screen: true,
 		pot: true,
+	},
+	'06_sequencers': {
+		title: '06 sequencers',
+		description: 'All of seqlib: Euclidean patterns with their circle, grid and mutation pages, a Turing machine melody, and FlexiArps following the chords. Turn from the page title to look through the pages.',
+		screen: true,
+		bass_channel: 3,
 	},
 };
 
@@ -154,7 +162,7 @@ function synth_note_on(channel, note, velocity, when) {
 	synth_note_off(channel, note, when);
 	const osc = audio.createOscillator();
 	osc.type = 'triangle';
-	if (channel === 1)       // the bass channel in 01 and 04
+	if (channel + 1 === example.bass_channel)
 		osc.type = 'sawtooth';
 	osc.frequency.value = 440 * Math.pow(2, (note - 69) / 12);
 	const filter = audio.createBiquadFilter();

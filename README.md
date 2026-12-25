@@ -16,6 +16,7 @@ a picture.
 | [03_modulated_drums](examples/03_modulated_drums/main.cpp) | The drums, with an LFO and a pot changing how busy they are | ✓ | ✓ | ✓ | ✓ | | |
 | [04_menu](examples/04_menu/main.cpp) | The chords, with a screen to change tempo, key and scale | ✓ | ✓ | | | ✓ | |
 | [05_everything](examples/05_everything/main.cpp) | Modulated drums with a menu, saving settings to flash | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| [06_sequencers](examples/06_sequencers/main.cpp) | A tour of seqlib: Euclidean patterns and their pages, a Turing machine, FlexiArps following the chords | ✓ | ✓ | ✓ | ✓ | ✓ | |
 
 What the libraries do:
 
@@ -26,16 +27,16 @@ What the libraries do:
 - **[mymenu](https://github.com/doctea/mymenu)**: menus on small screens, driven by an encoder and buttons.
 - **[saveloadlib](https://github.com/doctea/saveloadlib)**: saving and loading settings.
 
-| 04_menu | 05_everything |
-|---|---|
-| ![04_menu screen](docs/04_menu.png) | ![05_everything screen](docs/05_everything.png) |
+| 04_menu | 05_everything | 06_sequencers |
+|---|---|---|
+| ![04_menu screen](docs/04_menu.png) | ![05_everything screen](docs/05_everything.png) | ![06_sequencers screen](docs/06_sequencers.png) |
 
 ## Try them on your computer
 
 You need `g++` and `git`, on Linux, macOS or WSL.
 
 ```sh
-desktop/build.sh             # build and run all five, 4 seconds each
+desktop/build.sh             # build and run all of them, 4 seconds each
 desktop/build.sh 02_drums    # just one
 RUN_SECONDS=20 desktop/build.sh 03_modulated_drums
 ```
@@ -83,10 +84,10 @@ and it shows up as a USB MIDI device called "Kipple example".
 | Part | Pico 2 pins | Used by |
 |---|---|---|
 | Pot (or CV through a divider), 0–3.3 V | GP26 | 03, 05 |
-| ST7789 screen, 240×320, SPI | SCK GP18, MOSI GP19, CS GP17, DC GP16, RST GP20 | 04, 05 |
-| Rotary encoder | A GP2, B GP3 | 04, 05 |
-| Encoder push switch (Select), to GND | GP4 | 04, 05 |
-| Back button, to GND | GP5 | 04, 05 |
+| ST7789 screen, 240×320, SPI | SCK GP18, MOSI GP19, CS GP17, DC GP16, RST GP20 | 04, 05, 06 |
+| Rotary encoder | A GP2, B GP3 | 04, 05, 06 |
+| Encoder push switch (Select), to GND | GP4 | 04, 05, 06 |
+| Back button, to GND | GP5 | 04, 05, 06 |
 
 The pins are build flags in [platformio.ini](platformio.ini) and
 [include/example_board.h](include/example_board.h), so change them there to suit your board.
@@ -101,7 +102,7 @@ no Teensy environment yet; add one with the Teensy platform and the same flags.
 
 ## Status
 
-All five examples build and run on the desktop. **None has been tried on a Pico 2 yet**, so
+All the examples build and run on the desktop. **None has been tried on a Pico 2 yet**, so
 expect to fix small things on the first hardware build.
 
 The examples use the libraries' `develop` branches until their first tagged releases.

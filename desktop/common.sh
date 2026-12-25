@@ -47,7 +47,7 @@ for lib in foundling midihelpers seqlib parameters mymenu saveloadlib; do
 	includes+=(-I"$libs/$lib/include")
 done
 
-examples=(01_chords 02_drums 03_modulated_drums 04_menu 05_everything)
+examples=(01_chords 02_drums 03_modulated_drums 04_menu 05_everything 06_sequencers)
 
 # The shim pretends to be a Teensy 4.1 with a 240x320 ILI9341, an encoder and two buttons.
 common_flags=(
@@ -67,6 +67,7 @@ example_libs() {
 		03_modulated_drums) echo "foundling midihelpers seqlib parameters" ;;
 		04_menu)            echo "foundling midihelpers mymenu" ;;
 		05_everything)      echo "foundling midihelpers seqlib parameters mymenu saveloadlib" ;;
+		06_sequencers)      echo "foundling midihelpers seqlib parameters mymenu" ;;
 		*)                  echo "unknown example: $1" >&2; exit 1 ;;
 	esac
 }
@@ -77,6 +78,7 @@ example_flags() {
 		03_modulated_drums) echo "-DENABLE_EUCLIDIAN -DENABLE_PARAMETERS -DENABLE_CV_INPUT" ;;
 		04_menu)            echo "-DENABLE_SCALES ${screen_flags[*]}" ;;
 		05_everything)      echo "-DENABLE_SCALES -DENABLE_EUCLIDIAN -DENABLE_PARAMETERS -DENABLE_CV_INPUT ${screen_flags[*]} -DENABLE_STORAGE -DENABLE_SD" ;;
+		06_sequencers)      echo "-DENABLE_SCALES -DENABLE_TIME_SIGNATURE -DENABLE_EUCLIDIAN -DENABLE_PARAMETERS ${screen_flags[*]}" ;;
 	esac
 }
 

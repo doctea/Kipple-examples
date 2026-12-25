@@ -115,6 +115,7 @@ void setup() {
 
 void loop() {
 	midi_out.poll();
+	sequencer->on_loop(ticks);     // applies pattern changes (mutations) outside the clock
 	while (example_clock_tick(bpm)) {
 		if (!drums_on)
 			continue;

@@ -10,7 +10,7 @@ You need [Emscripten](https://emscripten.org/docs/getting_started/downloads.html
 your PATH) and Python, on Linux, macOS or WSL.
 
 ```sh
-web/build.sh       # all five, into web/dist/
+web/build.sh       # all of them, into web/dist/
 web/serve.sh       # then open http://localhost:8000/
 ```
 
