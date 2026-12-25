@@ -1,0 +1,122 @@
+// Board glue shared by all the examples: USB MIDI output, a simple internal clock, and pins.
+//
+// Three targets:
+//   - Raspberry Pi Pico 2 (RP2350) with the earlephilhower core and TinyUSB (the PlatformIO envs)
+//   - Teensy 4.x, with its built-in usbMIDI (add an env if you want one; the code is here)
+//   - the desktop, via desktop/build.sh, which prints MIDI instead of sending it
+
+#pragma once
+
+#include <Arduino.h>
+#include "bpm.h"            // midihelpers: ticks, PPQN, is_bpm_on_beat() and friends
+#include "midi_helpers.h"   // midihelpers: IMIDINoteAndCCTarget, get_note_name_c()
+
+#if defined(DESKTOP_SIM)
+	#include <cstdio>
+#elif defined(ARDUINO_ARCH_RP2040) || defined(ARDUINO_ARCH_RP2350)
+	#include "midi_usb/midi_usb_rp2040.h"   // midihelpers: USBMIDI over TinyUSB, setup_usb(), setup_midi()
+#endif
+
+// ─── Pins (Pico 2 defaults; change to suit your wiring) ─────────────────────
+#if defined(DESKTOP_SIM) && !defined(A0)
+	#define A0 26                   // the desktop stand-in has no analog pin names; analogRead() returns 0
+#endif
+#ifndef PIN_POT
+	#define PIN_POT A0              // GP26: a pot between 3V3 and GND, or a CV input via a divider
+#endif
+
+// ─── Free memory ─────────────────────────────────────────────────────────────
+// Several libraries (mymenu, parameters, seqlib) print free memory and expect the project to
+// provide these. (The desktop build has its own in desktop/src.)
+#if !defined(DESKTOP_SIM)
+	#if defined(ARDUINO_ARCH_RP2040) || defined(ARDUINO_ARCH_RP2350)
+		int freeRam() { return rp2040.getFreeHeap(); }
+	#else
+		int freeRam() { return 0; }
+	#endif
+	int freeExtRam(bool) { return 0; }
+#endif
+
+// ─── USB MIDI output ─────────────────────────────────────────────────────────
+// Anything that implements IMIDINoteAndCCTarget can receive notes from midihelpers and seqlib.
+class ExampleMidiOut : public IMIDINoteAndCCTarget {
+	public:
+	void begin() {
+		#if defined(DESKTOP_SIM)
+			// nothing to set up
+		#elif defined(ARDUINO_ARCH_RP2040) || defined(ARDUINO_ARCH_RP2350)
+			setup_usb();
+			setup_midi();
+		#endif
+	}
+
+	// Call often from loop(): services incoming USB MIDI so the host doesn't stall.
+	void poll() {
+		#if defined(DESKTOP_SIM)
+			// nothing incoming
+		#elif defined(ARDUINO_ARCH_RP2040) || defined(ARDUINO_ARCH_RP2350)
+			while (USBMIDI.read()) {}
+		#elif defined(CORE_TEENSY)
+			while (usbMIDI.read()) {}
+		#endif
+	}
+
+	void sendNoteOn(uint8_t pitch, uint8_t velocity, uint8_t channel) override {
+		#if defined(DESKTOP_SIM)
+			printf(
+				"bar %2u beat %u step %2u  ch%-2u on  %-4s vel %u\n",
+				(unsigned)BPM_CURRENT_BAR,
+				(unsigned)BPM_CURRENT_BEAT_OF_BAR,
+				(unsigned)BPM_CURRENT_STEP_OF_BAR,
+				channel,
+				get_note_name_c(pitch),
+				velocity
+			);
+		#elif defined(ARDUINO_ARCH_RP2040) || defined(ARDUINO_ARCH_RP2350)
+			USBMIDI.sendNoteOn(pitch, velocity, channel);
+		#elif defined(CORE_TEENSY)
+			usbMIDI.sendNoteOn(pitch, velocity, channel);
+		#endif
+	}
+
+	void sendNoteOff(uint8_t pitch, uint8_t velocity, uint8_t channel) override {
+		#if defined(DESKTOP_SIM)
+			// only note-ons are printed
+		#elif defined(ARDUINO_ARCH_RP2040) || defined(ARDUINO_ARCH_RP2350)
+			USBMIDI.sendNoteOff(pitch, velocity, channel);
+		#elif defined(CORE_TEENSY)
+			usbMIDI.sendNoteOff(pitch, velocity, channel);
+		#endif
+	}
+
+	void sendControlChange(uint8_t number, uint8_t value, uint8_t channel) override {
+		#if defined(DESKTOP_SIM)
+			// only note-ons are printed
+		#elif defined(ARDUINO_ARCH_RP2040) || defined(ARDUINO_ARCH_RP2350)
+			USBMIDI.sendControlChange(number, value, channel);
+		#elif defined(CORE_TEENSY)
+			usbMIDI.sendControlChange(number, value, channel);
+		#endif
+	}
+};
+
+// ─── A minimal internal clock ────────────────────────────────────────────────
+// Advances midihelpers' global `ticks` at PPQN per beat. Call it from loop(); it returns true
+// once per tick (catching up if loop() was late). Real projects would use midihelpers' clock.h
+// (uClock, external MIDI or CV clock); this keeps the examples self-contained.
+inline bool example_clock_tick(float bpm) {
+	static uint32_t last_tick_us = 0;
+	static bool started = false;
+	const uint32_t now = micros();
+	if (!started) {      // tick 0 happens straight away, so the first bar isn't missed
+		started = true;
+		last_tick_us = now;
+		return true;
+	}
+	const uint32_t us_per_tick = (uint32_t)(60000000.0f / (bpm * PPQN));
+	if (now - last_tick_us < us_per_tick)
+		return false;
+	last_tick_us += us_per_tick;
+	ticks++;
+	return true;
+}

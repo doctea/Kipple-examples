@@ -1,0 +1,11 @@
+name: desktop build
+
+on: [push, pull_request]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run every example on the desktop
+        run: RUN_SECONDS=3 desktop/build.sh

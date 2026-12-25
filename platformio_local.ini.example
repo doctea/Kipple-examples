@@ -1,0 +1,14 @@
+; Copy to platformio_local.ini (gitignored) to build against your own checkouts of the Kipple
+; libraries instead of the GitHub versions. Values here override platformio.ini.
+
+[env]
+lib_extra_dirs = ../my_libraries      ; the folder that holds foundling, midihelpers, seqlib...
+
+; bare names: PlatformIO finds them in lib_extra_dirs
+[kipple]
+foundling = foundling
+midihelpers = midihelpers
+seqlib = seqlib
+parameters = parameters
+mymenu = mymenu
+saveloadlib = saveloadlib

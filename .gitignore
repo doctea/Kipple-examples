@@ -1,0 +1,4 @@
+.pio/
+.deps/
+build/
+platformio_local.ini
