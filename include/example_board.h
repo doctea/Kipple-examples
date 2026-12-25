@@ -13,6 +13,7 @@
 
 #if defined(DESKTOP_SIM)
 	#include <cstdio>
+	#include "desktop_host.h"    // desktop_midi_send(): the runner ignores it, the browser plays it
 #elif defined(ARDUINO_ARCH_RP2040) || defined(ARDUINO_ARCH_RP2350)
 	#include "midi_usb/midi_usb_rp2040.h"   // midihelpers: USBMIDI over TinyUSB, setup_usb(), setup_midi()
 #endif
@@ -72,6 +73,7 @@ class ExampleMidiOut : public IMIDINoteAndCCTarget {
 				get_note_name_c(pitch),
 				velocity
 			);
+			desktop_midi_send(0x90 | ((channel - 1) & 0x0F), pitch, velocity);
 		#elif defined(ARDUINO_ARCH_RP2040) || defined(ARDUINO_ARCH_RP2350)
 			USBMIDI.sendNoteOn(pitch, velocity, channel);
 		#elif defined(CORE_TEENSY)
@@ -81,7 +83,7 @@ class ExampleMidiOut : public IMIDINoteAndCCTarget {
 
 	void sendNoteOff(uint8_t pitch, uint8_t velocity, uint8_t channel) override {
 		#if defined(DESKTOP_SIM)
-			// only note-ons are printed
+			desktop_midi_send(0x80 | ((channel - 1) & 0x0F), pitch, velocity);     // not printed
 		#elif defined(ARDUINO_ARCH_RP2040) || defined(ARDUINO_ARCH_RP2350)
 			USBMIDI.sendNoteOff(pitch, velocity, channel);
 		#elif defined(CORE_TEENSY)
@@ -91,7 +93,7 @@ class ExampleMidiOut : public IMIDINoteAndCCTarget {
 
 	void sendControlChange(uint8_t number, uint8_t value, uint8_t channel) override {
 		#if defined(DESKTOP_SIM)
-			// only note-ons are printed
+			desktop_midi_send(0xB0 | ((channel - 1) & 0x0F), number, value);      // not printed
 		#elif defined(ARDUINO_ARCH_RP2040) || defined(ARDUINO_ARCH_RP2350)
 			USBMIDI.sendControlChange(number, value, channel);
 		#elif defined(CORE_TEENSY)
@@ -104,6 +106,8 @@ class ExampleMidiOut : public IMIDINoteAndCCTarget {
 // Advances midihelpers' global `ticks` at PPQN per beat. Call it from loop(); it returns true
 // once per tick (catching up if loop() was late). Real projects would use midihelpers' clock.h
 // (uClock, external MIDI or CV clock); this keeps the examples self-contained.
+uint32_t example_tick_due_us = 0;     // when the current tick was due (the browser build uses this to even out timing)
+
 inline bool example_clock_tick(float bpm) {
 	static uint32_t last_tick_us = 0;
 	static bool started = false;
@@ -111,12 +115,14 @@ inline bool example_clock_tick(float bpm) {
 	if (!started) {      // tick 0 happens straight away, so the first bar isn't missed
 		started = true;
 		last_tick_us = now;
+		example_tick_due_us = now;
 		return true;
 	}
 	const uint32_t us_per_tick = (uint32_t)(60000000.0f / (bpm * PPQN));
 	if (now - last_tick_us < us_per_tick)
 		return false;
 	last_tick_us += us_per_tick;
+	example_tick_due_us = last_tick_us;
 	ticks++;
 	return true;
 }

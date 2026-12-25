@@ -1,14 +1,44 @@
 // Desktop runner: calls the example's setup() and loop() for a few seconds of real time.
-// MIDI goes to stdout (see ExampleMidiOut). Examples with a screen also save the final frame
-// as screen.ppm (run.sh turns it into a PNG if Python with Pillow is available).
+//
+//   runner [seconds] [input]
+//
+// MIDI note-ons are printed (see ExampleMidiOut). Examples with a screen save the final frame
+// as screen.ppm. The optional input is a list of actions, one every 300 ms, starting half a
+// second in; examples with a screen also save a frame after each action (step_01.ppm...):
+//
+//   r / l      turn the encoder one click right / left
+//   s / b      press Select / Back
+//   pot=N      set the pot to N (0..1023)
+//
+// e.g.  runner 5 "r r s r b"
 
 #include <Arduino.h>
 #include <cstdio>
 #include <cstdlib>
+#include <sstream>
+#include <string>
+#include <vector>
+#include "desktop_host.h"
 
 void setup();
 void loop();
 void desktop_sd_set_root(const char *folder);
+
+#ifndef ENCODER_STEP_DIVISOR
+	#define ENCODER_STEP_DIVISOR 4
+#endif
+#ifndef PIN_BUTTON_A
+	#define PIN_BUTTON_A 4
+#endif
+#ifndef PIN_BUTTON_B
+	#define PIN_BUTTON_B 5
+#endif
+#ifndef PIN_POT
+	#define PIN_POT 26
+#endif
+
+// The runner just prints MIDI (ExampleMidiOut does that), so sends go nowhere else.
+void desktop_midi_send(uint8_t, uint8_t, uint8_t) {}
 
 #if defined(ENABLE_SCREEN)
 	#include "display_ili9341_t3n.h"
@@ -36,14 +66,74 @@ void desktop_sd_set_root(const char *folder);
 	}
 #endif
 
+// Run loop() for this many milliseconds.
+static void run_for(uint32_t milliseconds) {
+	const uint32_t start = millis();
+	while (millis() - start < milliseconds)
+		loop();
+}
+
+static void press(uint8_t pin) {
+	desktop_set_pin(pin, LOW);
+	run_for(80);
+	desktop_set_pin(pin, HIGH);
+}
+
+// Returns false if the action wasn't recognised.
+static bool do_action(const std::string &action) {
+	if (action == "r") {
+		desktop_encoder_position() += ENCODER_STEP_DIVISOR;
+		return true;
+	}
+	if (action == "l") {
+		desktop_encoder_position() -= ENCODER_STEP_DIVISOR;
+		return true;
+	}
+	if (action == "s") {
+		press(PIN_BUTTON_A);
+		return true;
+	}
+	if (action == "b") {
+		press(PIN_BUTTON_B);
+		return true;
+	}
+	if (action.rfind("pot=", 0) == 0) {
+		desktop_set_analog(PIN_POT, atoi(action.c_str() + 4));
+		return true;
+	}
+	return false;
+}
+
 int main(int argc, char **argv) {
 	const float seconds = argc > 1 ? (float)atof(argv[1]) : 4.0f;
+	std::vector<std::string> actions;
+	if (argc > 2) {
+		std::istringstream words(argv[2]);
+		std::string word;
+		while (words >> word)
+			actions.push_back(word);
+	}
 	desktop_sd_set_root("sd_card");     // files the example saves end up in ./sd_card
 
-	setup();
 	const uint32_t start = millis();
-	while (millis() - start < (uint32_t)(seconds * 1000.0f))
-		loop();
+	setup();
+	run_for(500);
+	int step = 0;
+	for (const std::string &action : actions) {
+		step++;
+		if (!do_action(action))
+			fprintf(stderr, "runner: unknown action '%s'\n", action.c_str());
+		run_for(300);
+		#if defined(ENABLE_SCREEN)
+			char name[32];
+			snprintf(name, sizeof(name), "step_%02d.ppm", step);
+			save_screen(name);
+		#endif
+	}
+	const uint32_t total = (uint32_t)(seconds * 1000.0f);
+	const uint32_t elapsed = millis() - start;
+	if (elapsed < total)
+		run_for(total - elapsed);
 
 	#if defined(ENABLE_SCREEN)
 		save_screen("screen.ppm");

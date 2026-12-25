@@ -58,12 +58,14 @@ class __FlashStringHelper;
 #define FALLING 2
 #define RISING 3
 
+#include "desktop_host.h"
+
 inline void pinMode(uint8_t, uint8_t) {}
 inline void digitalWrite(uint8_t, uint8_t) {}
 inline void digitalWriteFast(uint8_t, uint8_t) {}
-inline int digitalRead(uint8_t) { return HIGH; }
-inline int digitalReadFast(uint8_t) { return HIGH; }
-inline int analogRead(uint8_t) { return 0; }
+inline int digitalRead(uint8_t pin) { return desktop_get_pin(pin); }      // set by the host: desktop_host.h
+inline int digitalReadFast(uint8_t pin) { return desktop_get_pin(pin); }
+inline int analogRead(uint8_t pin) { return desktop_get_analog(pin); }
 inline void analogWrite(uint8_t, int) {}
 inline void analogReadResolution(unsigned int) {}
 inline void analogWriteResolution(unsigned int) {}
