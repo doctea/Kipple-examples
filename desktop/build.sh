@@ -4,7 +4,7 @@
 #   desktop/build.sh                 build and run all of them
 #   desktop/build.sh 02_drums        just one (or several)
 #   RUN_SECONDS=10 desktop/build.sh  run for longer
-#   INPUT="r r s" desktop/build.sh 04_menu   turn the encoder and press buttons (see runner.cpp)
+#   INPUT="f f b" desktop/build.sh 04_menu   turn the encoder and press buttons (see runner.cpp)
 #
 # Needs g++ (C++17) and git. Works on Linux, macOS and WSL.
 #

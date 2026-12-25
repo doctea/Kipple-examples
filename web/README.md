@@ -18,11 +18,15 @@ Pick an example with the links at the top of the page, or `?example=02_drums` in
 
 ## Controls
 
+The keys are the remote viewer's. The bar along the bottom of the screen says what each
+control does at that moment.
+
 | Board | Page | Keyboard |
 |---|---|---|
-| Encoder | ◀ ▶ buttons, or scroll on the screen | ← → |
-| Select (encoder push) | Select | Enter |
-| Back | Back | Esc |
+| Encoder | ◀ ▶ buttons, or scroll on the screen | ← → or d f |
+| Encoder push | Push | Enter or b |
+| Back (hold for QuickJump) | Back | Backspace, Esc or a |
+| Select (the extra button) | Select | n |
 | Pot / CV input | slider | |
 
 ## Sound

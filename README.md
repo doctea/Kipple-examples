@@ -55,9 +55,9 @@ Examples with a screen save the last frame to `build/desktop/<example>.run/scree
 To build against your own checkouts of the libraries, set `KIPPLE_LIBS` to the folder that
 holds them: `KIPPLE_LIBS=~/Arduino/my_libraries desktop/build.sh`.
 
-To drive the menus, pass a list of actions: `INPUT="s s r r b" desktop/build.sh 04_menu` turns
-and presses (`r`/`l` turn, `s` Select, `b` Back, `pot=512`), and saves the screen after each one
-as `step_01.png` and so on.
+To drive the menus, pass a list of actions: `INPUT="b b f f a" desktop/build.sh 04_menu` turns
+and presses, with the remote viewer's letters (`f`/`d` turn, `b` push, `a` Back, `n` Select,
+and `pot=512`), and saves the screen after each one as `step_01.png` and so on.
 
 The desktop build uses a small stand-in for the Arduino core in `desktop/shim`.
 
@@ -86,8 +86,9 @@ and it shows up as a USB MIDI device called "Kipple example".
 | Pot (or CV through a divider), 0–3.3 V | GP26 | 03, 05 |
 | ST7789 screen, 240×320, SPI | SCK GP18, MOSI GP19, CS GP17, DC GP16, RST GP20 | 04, 05, 06 |
 | Rotary encoder | A GP2, B GP3 | 04, 05, 06 |
-| Encoder push switch (Select), to GND | GP4 | 04, 05, 06 |
+| Encoder push switch, to GND | GP4 | 04, 05, 06 |
 | Back button, to GND | GP5 | 04, 05, 06 |
+| Select button, to GND | GP6 | 04, 05, 06 |
 
 The pins are build flags in [platformio.ini](platformio.ini) and
 [include/example_board.h](include/example_board.h), so change them there to suit your board.

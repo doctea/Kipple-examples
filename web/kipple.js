@@ -19,7 +19,7 @@ const EXAMPLES = {
 	},
 	'04_menu': {
 		title: '04 menu',
-		description: 'The chords, with a mymenu screen to change tempo, key and scale. Select a control to edit it, turn to change it, Back to finish.',
+		description: 'The chords, with a mymenu screen to change tempo, key and scale. Push to edit a control, turn to change it, Back to finish.',
 		screen: true,
 		bass_channel: 2,
 	},
@@ -266,8 +266,8 @@ function turn(clicks) {
 // The example only looks at its buttons between animation frames, so a press shorter than a
 // frame could be missed: every press lasts at least this long.
 const MIN_PRESS_MS = 60;
-const pressed_at = [0, 0];
-const release_timers = [null, null];
+const pressed_at = [0, 0, 0];
+const release_timers = [null, null, null];
 
 function press(which, down) {
 	if (!kipple)
@@ -306,18 +306,20 @@ for (const [button_id, clicks] of [['left', -1], ['right', 1]]) {
 	button.addEventListener('pointerdown', (event) => event.preventDefault());    // no focus, as above
 	button.addEventListener('click', () => turn(clicks));
 }
-hold('select', 0);
+hold('push', 0);
 hold('back', 1);
+hold('select', 2);
 
-const KEY_BUTTONS = { Enter: 0, ' ': 0, Escape: 1, Backspace: 1 };
+// the remote viewer's keys: Enter or b push, Backspace or a back, n select
+const KEY_BUTTONS = { Enter: 0, b: 0, Backspace: 1, Escape: 1, a: 1, n: 2 };
 const held_keys = new Set();
 
 document.addEventListener('keydown', (event) => {
 	if (!example.screen || event.target.tagName === 'SELECT' || event.target.tagName === 'INPUT')
 		return;
-	if (event.key === 'ArrowRight' || event.key === 'ArrowUp')
+	if (event.key === 'ArrowRight' || event.key === 'ArrowUp' || event.key === 'f')
 		turn(1);
-	else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown')
+	else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown' || event.key === 'd')
 		turn(-1);
 	else if (event.key in KEY_BUTTONS && !held_keys.has(event.key)) {
 		held_keys.add(event.key);

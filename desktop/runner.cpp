@@ -4,13 +4,16 @@
 //
 // MIDI note-ons are printed (see ExampleMidiOut). Examples with a screen save the final frame
 // as screen.ppm. The optional input is a list of actions, one every 300 ms, starting half a
-// second in; examples with a screen also save a frame after each action (step_01.ppm...):
+// second in; examples with a screen also save a frame after each action (step_01.ppm...).
+// The letters are the remote viewer's:
 //
-//   r / l      turn the encoder one click right / left
-//   s / b      press Select / Back
+//   f / d      turn the encoder one click right / left
+//   b          push the encoder
+//   a          Back
+//   n          Select (the extra button)
 //   pot=N      set the pot to N (0..1023)
 //
-// e.g.  runner 5 "r r s r b"
+// e.g.  runner 5 "f f b f a"
 
 #include <Arduino.h>
 #include <cstdio>
@@ -32,6 +35,9 @@ void desktop_sd_set_root(const char *folder);
 #endif
 #ifndef PIN_BUTTON_B
 	#define PIN_BUTTON_B 5
+#endif
+#ifndef PIN_BUTTON_C
+	#define PIN_BUTTON_C 6
 #endif
 #ifndef PIN_POT
 	#define PIN_POT 26
@@ -83,20 +89,24 @@ static void press(uint8_t pin) {
 
 // Returns false if the action wasn't recognised.
 static bool do_action(const std::string &action) {
-	if (action == "r") {
+	if (action == "f") {
 		desktop_encoder_position() += ENCODER_STEP_DIVISOR;
 		return true;
 	}
-	if (action == "l") {
+	if (action == "d") {
 		desktop_encoder_position() -= ENCODER_STEP_DIVISOR;
 		return true;
 	}
-	if (action == "s") {
+	if (action == "b") {
 		press(PIN_BUTTON_A);
 		return true;
 	}
-	if (action == "b") {
+	if (action == "a") {
 		press(PIN_BUTTON_B);
+		return true;
+	}
+	if (action == "n") {
+		press(PIN_BUTTON_C);
 		return true;
 	}
 	if (action.rfind("pot=", 0) == 0) {

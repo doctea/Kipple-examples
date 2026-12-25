@@ -27,8 +27,11 @@
 #else
 	Encoder knob(ENCODER_KNOB_L, ENCODER_KNOB_R);
 #endif
-Button pushButtonA;            // Select (the encoder's push switch)
-Button pushButtonB;            // Back
+Button pushButtonA;            // Push: the encoder's own switch
+Button pushButtonB;            // Back (hold for QuickJump)
+#if defined(PIN_BUTTON_C)
+	Button pushButtonC;        // Select: the extra button to the right
+#endif
 
 DisplayTranslator_Configured display;
 Menu *menu = nullptr;
@@ -44,9 +47,20 @@ inline void example_screen_begin() {
 	pushButtonB.attach(PIN_BUTTON_B, INPUT_PULLUP);
 	pushButtonB.interval(5);
 	pushButtonB.setPressedState(LOW);
+	#if defined(PIN_BUTTON_C)
+		pushButtonC.attach(PIN_BUTTON_C, INPUT_PULLUP);
+		pushButtonC.interval(5);
+		pushButtonC.setPressedState(LOW);
+	#endif
 
 	display.init();
 	menu = new Menu(&display, true);
+	#if ENABLE_MENU_CONTEXT_HELP
+		menu->set_context_help(true);     // the hint bar: what each control does right now
+		#if !defined(PIN_BUTTON_C)
+			menu->set_context_help_anchors(0, 50, -1);
+		#endif
+	#endif
 }
 
 // Call from loop(): reads the encoder and buttons, then redraws what changed.

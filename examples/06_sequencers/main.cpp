@@ -131,8 +131,15 @@ void setup() {
 	));
 	conductor->make_menu_items(menu);
 	setup_menu_shuffle();                        // seqlib's shuffle page: template and amount
-	sequencer->make_menu_items(menu, 0);         // 0: each part on its own pages
-	output_processor->create_menu_items(false);  // turn outputs on and off, and their settings
+	// Combined pages suit a 240x320 screen (the same choices as the Megalidian): the locks on the
+	// circle page, modulation on the mutation page, and each pattern's modulation on its own page.
+	sequencer->make_menu_items(
+		menu,
+		Euclidian::COMBINE_LOCKS_WITH_CIRCLE
+		| Euclidian::COMBINE_MODULATION_WITH_MUTATION
+		| Euclidian::COMBINE_PATTERN_MODULATION_WITH_PATTERN
+	);
+	output_processor->create_menu_items(true);   // outputs on one page: on/off and their settings
 	menu->select_page(0);
 	menu->start();
 

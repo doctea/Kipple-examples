@@ -21,6 +21,9 @@ void desktop_sd_set_root(const char *folder);
 #ifndef PIN_BUTTON_B
 	#define PIN_BUTTON_B 5
 #endif
+#ifndef PIN_BUTTON_C
+	#define PIN_BUTTON_C 6
+#endif
 #ifndef PIN_POT
 	#define PIN_POT 26
 #endif
@@ -56,11 +59,13 @@ EMSCRIPTEN_KEEPALIVE void kipple_turn(int clicks) {
 	desktop_encoder_position() += clicks * ENCODER_STEP_DIVISOR;
 }
 
-// which: 0 = Select (the encoder's switch), 1 = Back
+// which: 0 = Push (the encoder's switch), 1 = Back, 2 = Select (the extra button)
 EMSCRIPTEN_KEEPALIVE void kipple_button(int which, int down) {
 	uint8_t pin = PIN_BUTTON_A;
 	if (which == 1)
 		pin = PIN_BUTTON_B;
+	else if (which == 2)
+		pin = PIN_BUTTON_C;
 	int level = HIGH;      // buttons pull to GND when pressed
 	if (down)
 		level = LOW;
