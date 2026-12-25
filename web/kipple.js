@@ -77,6 +77,7 @@ setInterval(() => { $('log').textContent = log_lines.join('\n'); }, 100);
 // ─── built-in synth ──────────────────────────────────────────────────────────
 
 let audio = null;
+let master = null;         // everything goes through a compressor, so busy passages don't clip
 let noise = null;
 const voices = new Map();    // "channel:note" -> { osc, gain }
 
@@ -84,6 +85,8 @@ function start_audio() {
 	if (audio)
 		return;
 	audio = new AudioContext();
+	master = audio.createDynamicsCompressor();
+	master.connect(audio.destination);
 	noise = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
 	const samples = noise.getChannelData(0);
 	for (let i = 0; i < samples.length; i++)
@@ -104,7 +107,7 @@ function play_noise(when, level, decay, filter_type, frequency) {
 	filter.frequency.value = frequency;
 	const gain = audio.createGain();
 	envelope(gain, when, level, decay);
-	source.connect(filter).connect(gain).connect(audio.destination);
+	source.connect(filter).connect(gain).connect(master);
 	source.start(when);
 	source.stop(when + decay + 0.05);
 }
@@ -115,7 +118,7 @@ function play_tone(when, level, decay, from_hz, to_hz) {
 	osc.frequency.exponentialRampToValueAtTime(to_hz, when + decay);
 	const gain = audio.createGain();
 	envelope(gain, when, level, decay);
-	osc.connect(gain).connect(audio.destination);
+	osc.connect(gain).connect(master);
 	osc.start(when);
 	osc.stop(when + decay + 0.05);
 }
@@ -162,7 +165,7 @@ function synth_note_on(channel, note, velocity, when) {
 	gain.gain.setValueAtTime(0.0001, when);
 	gain.gain.exponentialRampToValueAtTime(level, when + 0.01);
 	gain.gain.exponentialRampToValueAtTime(level * 0.6, when + 0.4);
-	osc.connect(filter).connect(gain).connect(audio.destination);
+	osc.connect(filter).connect(gain).connect(master);
 	osc.start(when);
 	voices.set(channel + ':' + note, { osc, gain });
 }
@@ -251,20 +254,49 @@ function turn(clicks) {
 		kipple._kipple_turn(clicks);
 }
 
+// The example only looks at its buttons between animation frames, so a press shorter than a
+// frame could be missed: every press lasts at least this long.
+const MIN_PRESS_MS = 60;
+const pressed_at = [0, 0];
+const release_timers = [null, null];
+
+function press(which, down) {
+	if (!kipple)
+		return;
+	clearTimeout(release_timers[which]);
+	if (down) {
+		pressed_at[which] = performance.now();
+		kipple._kipple_button(which, 1);
+		return;
+	}
+	const wait = MIN_PRESS_MS - (performance.now() - pressed_at[which]);
+	if (wait <= 0) {
+		kipple._kipple_button(which, 0);
+		return;
+	}
+	release_timers[which] = setTimeout(() => kipple._kipple_button(which, 0), wait);
+}
+
 function hold(button_id, which) {
 	const button = $(button_id);
 	const set = (down) => {
 		button.classList.toggle('down', down);
-		if (kipple)
-			kipple._kipple_button(which, down ? 1 : 0);
+		press(which, down);
 	};
-	button.addEventListener('pointerdown', (event) => { button.setPointerCapture(event.pointerId); set(true); });
+	button.addEventListener('pointerdown', (event) => {
+		event.preventDefault();     // don't take keyboard focus, or Enter would press this button too
+		button.setPointerCapture(event.pointerId);
+		set(true);
+	});
 	button.addEventListener('pointerup', () => set(false));
 	button.addEventListener('pointercancel', () => set(false));
 }
 
-$('left').addEventListener('click', () => turn(-1));
-$('right').addEventListener('click', () => turn(1));
+for (const [button_id, clicks] of [['left', -1], ['right', 1]]) {
+	const button = $(button_id);
+	button.addEventListener('pointerdown', (event) => event.preventDefault());    // no focus, as above
+	button.addEventListener('click', () => turn(clicks));
+}
 hold('select', 0);
 hold('back', 1);
 
@@ -280,8 +312,7 @@ document.addEventListener('keydown', (event) => {
 		turn(-1);
 	else if (event.key in KEY_BUTTONS && !held_keys.has(event.key)) {
 		held_keys.add(event.key);
-		if (kipple)
-			kipple._kipple_button(KEY_BUTTONS[event.key], 1);
+		press(KEY_BUTTONS[event.key], true);
 	}
 	else
 		return;
@@ -291,8 +322,7 @@ document.addEventListener('keydown', (event) => {
 document.addEventListener('keyup', (event) => {
 	if (!held_keys.delete(event.key))
 		return;
-	if (kipple)
-		kipple._kipple_button(KEY_BUTTONS[event.key], 0);
+	press(KEY_BUTTONS[event.key], false);
 });
 
 let wheel_total = 0;
