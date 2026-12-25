@@ -111,6 +111,7 @@ static void frame() {
 int main() {
 	desktop_sd_set_root("/sd_card");     // in the browser's memory; lost when the page reloads
 	setup();
+	frame();     // straight away, so the clock gets ahead before the first animation frame
 	emscripten_set_main_loop(frame, 0, false);
 	return 0;
 }
