@@ -1,6 +1,7 @@
 // 06 sequencers: a tour of seqlib, with its own menu pages for everything.
 // Libraries: midihelpers, seqlib, parameters, mymenu (+ foundling)
-// Build flags: -DENABLE_SCALES -DENABLE_EUCLIDIAN -DENABLE_PARAMETERS (and the screen flags)
+// Build flags: -DUSE_UCLOCK -DENABLE_SHUFFLE -DENABLE_SCALES -DENABLE_TIME_SIGNATURE
+//              -DENABLE_EUCLIDIAN -DENABLE_PARAMETERS (and the screen flags)
 //
 // - Euclidean patterns for a drum kit, a bass line and a chord output, with seqlib's pattern
 //   pages: the circle, the grid, locks and mutation settings.
@@ -9,27 +10,36 @@
 //   the scale, and one starts silent for you to set up.
 // - midihelpers' Conductor holding the harmony: here it moves through I-V-vi-IV, one chord a
 //   bar, and the chords, bass and arps follow it. Its page lets you change key and scale.
+// - Shuffle (swing), with its own page to draw the template and set the amount.
 //
-// Shuffle isn't here yet: seqlib's shuffle runs inside uClock, so it comes with a later
-// version that uses uClock instead of the examples' simple clock.
+// Unlike 01-05 this uses midihelpers' real clock, which runs uClock: shuffle lives in uClock.
+// On the Pico, uClock ticks from a hardware timer interrupt, so on_tick() runs there and the
+// MIDI it sends is queued and sent from loop() (see ExampleMidiOut).
 
 #include "example_board.h"
 #include "example_screen.h"
 #include "conductor.h"
+#include "clock.h"
 #include "sequencer/sequencing.h"
 #include "sequencer/Multi/MultiSequencer.h"
 #include "sequencer/Euclidian/Sequencer.h"
 #include "sequencer/TuringMachine/TuringMachinePattern.h"
 #include "outputs/output_processor.h"
 #include "outputs/output_flexiarp.h"
+#include "sequencer/shuffle.h"
 #include "ParameterManager.h"
 #include "menuitems_numbers.h"
+#include "menuitems_lambda.h"
 
 ExampleMidiOut midi_out;   // not "midi": that is the MIDI library's namespace
 ParameterManager *parameter_manager = new ParameterManager();   // seqlib and parameters use this global
 BaseSequencer *sequencer = nullptr;                              // seqlib's global (sequencing.h)
 
-uint8_t bpm = 110;
+const float START_BPM = 110.0f;
+
+// A swing for shuffle track 0: every second sixteenth comes 8/24 of a step late (24 is a
+// sixteenth here). Every pattern starts on track 0; its page can move it to another.
+const int8_t SWING[16] = { 0, 8, 0, 8, 0, 8, 0, 8, 0, 8, 0, 8, 0, 8, 0, 8 };
 
 // one chord a bar: scale degrees, as in 01
 const int8_t progression[] = { 1, 5, 6, 4 };
@@ -53,6 +63,8 @@ void set_starting_pattern(EuclidianSequencer *euclidian, const char *label, int 
 		return;
 	}
 }
+
+void on_tick(uint32_t tick);
 
 void setup() {
 	Serial.begin(115200);
@@ -97,32 +109,55 @@ void setup() {
 	multi->addSequencer(turing);
 
 	parameter_manager->addInput(tm_pattern);     // the Turing machine is also a modulation source
+	parameter_manager->addParameters(shuffle_pattern_wrapper.getParameters());
 	sequencer->getParameters();
+
+	setup_uclock(on_tick, uClock.PPQN_24);       // midihelpers' clock: calls on_tick() 24 times a beat
+	set_bpm(START_BPM);
+
+	// after setup_uclock(): uClock only accepts a template once it knows how long a step is
+	shuffle_pattern_wrapper[0]->set_steps(SWING, 16);
+	shuffle_pattern_wrapper[0]->set_amount(0.75f);   // 0..1 of the template; the Shuffle page changes it
 
 	// Menu: a page for tempo, then the pages each part makes for itself.
 	example_screen_begin();
-	menu->add(new DirectNumberControl<uint8_t>("Tempo", &bpm, bpm, 40, 240));
+	menu->add(new LambdaNumberControl<float>(
+		"Tempo",
+		[](float v) { set_bpm(v); },
+		[]() -> float { return bpm_current; },
+		nullptr,
+		40.0f,
+		240.0f
+	));
 	conductor->make_menu_items(menu);
+	setup_menu_shuffle();                        // seqlib's shuffle page: template and amount
 	sequencer->make_menu_items(menu, 0);         // 0: each part on its own pages
 	output_processor->create_menu_items(false);  // turn outputs on and off, and their settings
 	menu->select_page(0);
 	menu->start();
 
 	play_chord_for_bar(0);
+	clock_start();
+}
+
+// The clock calls this 24 times a beat: from loop() on the desktop and in the browser, from a
+// timer interrupt on the Pico.
+void on_tick(uint32_t tick) {
+	ticks = tick;
+	example_tick_due_us = uClock.getTickDueMicros();     // the browser schedules notes for this
+	if (is_bpm_on_bar(ticks))
+		play_chord_for_bar(BPM_CURRENT_BAR);
+	sequencer->on_tick(ticks);
+	if (is_bpm_on_phrase(ticks))
+		output_processor->on_phrase(BPM_CURRENT_PHRASE);
+	if (is_bpm_on_bar(ticks))
+		output_processor->on_bar(BPM_CURRENT_BAR);
+	output_processor->process();                 // every tick, as Microlidian does, so shuffled steps land on time
 }
 
 void loop() {
 	midi_out.poll();
-	while (example_clock_tick(bpm)) {
-		if (is_bpm_on_bar(ticks))
-			play_chord_for_bar(BPM_CURRENT_BAR);
-		sequencer->on_tick(ticks);
-		if (is_bpm_on_phrase(ticks))
-			output_processor->on_phrase(BPM_CURRENT_PHRASE);
-		if (is_bpm_on_bar(ticks))
-			output_processor->on_bar(BPM_CURRENT_BAR);
-		output_processor->process();             // every tick, as Microlidian does, for tight timing
-	}
+	example_uclock_run();
 	sequencer->on_loop(ticks);                   // applies pattern changes outside the clock
 	parameter_manager->throttled_update_cv_input__all();
 	example_screen_update();

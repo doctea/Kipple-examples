@@ -15,5 +15,9 @@ int desktop_get_analog(uint8_t pin);
 // All Encoder objects share this position, in encoder counts (several counts per detent).
 int32_t &desktop_encoder_position();
 
-// Output. Each host defines this: the runner ignores it, the browser plays or forwards it.
+// Output. Each host defines these.
+// desktop_midi_send(): the runner ignores it; the browser plays it or sends it to a MIDI port.
 void desktop_midi_send(uint8_t status, uint8_t data1, uint8_t data2);
+// How far ahead of real time the clock should run, so output can be scheduled for exactly when
+// it's due: 0 for the runner, a few tens of milliseconds in the browser.
+uint32_t desktop_lookahead_us();

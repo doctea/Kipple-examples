@@ -2,7 +2,7 @@
 //
 // The page (web/kipple.js) calls the kipple_* functions below to turn the encoder, press
 // buttons and move the pot, reads the screen from kipple_framebuffer(), and gets each MIDI
-// message through Module.onMidi(status, data1, data2, late_ms).
+// message through Module.onMidi(status, data1, data2, due_in_ms).
 
 #include <Arduino.h>
 #include <emscripten.h>
@@ -25,19 +25,24 @@ void desktop_sd_set_root(const char *folder);
 	#define PIN_POT 26
 #endif
 
-// When the tick that produced this message was due (example_board.h).
+// When the tick that produced this message is due (example_board.h).
 extern uint32_t example_tick_due_us;
 
-EM_JS(void, kipple_js_midi, (int status, int data1, int data2, double late_ms), {
+// The clock runs this far ahead, so each message can be scheduled for exactly when it's due,
+// even though loop() only runs between animation frames.
+static const uint32_t LOOKAHEAD_US = 30000;
+uint32_t desktop_lookahead_us() { return LOOKAHEAD_US; }
+
+EM_JS(void, kipple_js_midi, (int status, int data1, int data2, double due_in_ms), {
 	if (Module.onMidi)
-		Module.onMidi(status, data1, data2, late_ms);
+		Module.onMidi(status, data1, data2, due_in_ms);
 });
 
-// The page schedules each message a little ahead, minus how late it is, so notes stay in time
-// even though loop() only runs between animation frames.
+// due_in_ms: how long from now the message should sound. Messages that don't come from a tick
+// (a menu action, say) have an old due time, which comes out negative: play them now.
 void desktop_midi_send(uint8_t status, uint8_t data1, uint8_t data2) {
-	const uint32_t late_us = micros() - example_tick_due_us;
-	kipple_js_midi(status, data1, data2, late_us / 1000.0);
+	const int32_t due_in_us = (int32_t)(example_tick_due_us - micros());
+	kipple_js_midi(status, data1, data2, due_in_us / 1000.0);
 }
 
 #if defined(ENABLE_SCREEN)

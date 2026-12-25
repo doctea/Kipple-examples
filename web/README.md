@@ -32,8 +32,8 @@ Pick an example with the links at the top of the page, or `?example=02_drums` in
 - **A MIDI device:** press "Use a MIDI device…" and pick an output. This needs a browser with
   Web MIDI: Chrome, Edge or Firefox, not Safari.
 
-The browser only runs the example between screen refreshes, so every note is played 30 ms
-late on purpose. That gives room to put each one back exactly where it was due.
+The browser only runs the example between screen refreshes, so the example's clock runs 30 ms
+ahead of real time, and each note is scheduled for exactly when it's due.
 
 ## How it works
 

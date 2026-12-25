@@ -31,13 +31,13 @@ const EXAMPLES = {
 	},
 	'06_sequencers': {
 		title: '06 sequencers',
-		description: 'All of seqlib: Euclidean patterns with their circle, grid and mutation pages, a Turing machine melody, and FlexiArps following the chords. Turn from the page title to look through the pages.',
+		description: 'All of seqlib: Euclidean patterns with their circle, grid and mutation pages, a Turing machine melody, FlexiArps following the chords, and swing from the shuffle page. Turn from the page title to look through the pages.',
 		screen: true,
 		bass_channel: 3,
 	},
 };
 
-const LOOKAHEAD_MS = 30;     // every message is played this far ahead, minus how late it was
+const MAX_DELAY_MS = 100;    // never schedule further ahead than this (the clock runs 30 ms ahead)
 const DRUM_CHANNEL = 9;      // MIDI channel 10
 
 const params = new URLSearchParams(location.search);
@@ -191,8 +191,9 @@ function synth_note_off(channel, note, when) {
 
 // ─── MIDI from the example ───────────────────────────────────────────────────
 
-function on_midi(status, data1, data2, late_ms) {
-	const delay_ms = LOOKAHEAD_MS - Math.min(Math.max(late_ms, 0), LOOKAHEAD_MS);
+// due_in_ms: how long from now the example wants this to sound (it runs a little ahead).
+function on_midi(status, data1, data2, due_in_ms) {
+	const delay_ms = Math.min(Math.max(due_in_ms, 0), MAX_DELAY_MS);
 	const type = status & 0xF0;
 	const channel = status & 0x0F;
 	const is_note_on = type === 0x90 && data2 > 0;

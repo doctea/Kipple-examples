@@ -16,7 +16,7 @@ a picture.
 | [03_modulated_drums](examples/03_modulated_drums/main.cpp) | The drums, with an LFO and a pot changing how busy they are | ✓ | ✓ | ✓ | ✓ | | |
 | [04_menu](examples/04_menu/main.cpp) | The chords, with a screen to change tempo, key and scale | ✓ | ✓ | | | ✓ | |
 | [05_everything](examples/05_everything/main.cpp) | Modulated drums with a menu, saving settings to flash | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| [06_sequencers](examples/06_sequencers/main.cpp) | A tour of seqlib: Euclidean patterns and their pages, a Turing machine, FlexiArps following the chords | ✓ | ✓ | ✓ | ✓ | ✓ | |
+| [06_sequencers](examples/06_sequencers/main.cpp) | A tour of seqlib: Euclidean patterns and their pages, a Turing machine, FlexiArps following the chords, shuffle. Uses midihelpers' real clock (uClock) | ✓ | ✓ | ✓ | ✓ | ✓ | |
 
 What the libraries do:
 
@@ -115,8 +115,8 @@ The examples use the libraries' `develop` branches until their first tagged rele
 - **`desktop/`**: the desktop build script, the runner and the Arduino stand-in.
 - **`web/`**: the browser build, its page and the synth.
 
-The clock in `example_board.h` is deliberately simple. Real projects would use midihelpers'
-clock, which follows MIDI or CV clock and can use uClock.
+01–05 use a deliberately simple clock in `example_board.h`. 06 uses midihelpers' real clock,
+which runs uClock (needed for shuffle) and can follow MIDI or CV clock.
 
 ## Licence
 

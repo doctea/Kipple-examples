@@ -12,3 +12,4 @@ seqlib = seqlib
 parameters = parameters
 mymenu = mymenu
 saveloadlib = saveloadlib
+uclock = uClock

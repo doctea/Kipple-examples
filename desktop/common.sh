@@ -28,6 +28,7 @@ fetch "$deps" ArxTypeTraits https://github.com/hideakitai/ArxTypeTraits
 fetch "$deps" arduino_midi_library https://github.com/FortySevenEffects/arduino_midi_library
 fetch "$deps" Bounce2 https://github.com/thomasfredericks/Bounce2
 fetch "$deps" ADS1X15 https://github.com/RobTillaart/ADS1X15
+fetch "$deps" uClock https://github.com/doctea/uClock "${UCLOCK_BRANCH:-feat/software-timer}"
 
 for lib in foundling midihelpers seqlib parameters mymenu saveloadlib; do
 	fetch "$libs" "$lib" "https://github.com/doctea/$lib" "$kipple_branch"
@@ -42,6 +43,7 @@ includes=(
 	-I"$deps/arduino_midi_library/src"
 	-I"$deps/Bounce2/src"
 	-I"$deps/ADS1X15"
+	-I"$deps/uClock/src"
 )
 for lib in foundling midihelpers seqlib parameters mymenu saveloadlib; do
 	includes+=(-I"$libs/$lib/include")
@@ -67,7 +69,7 @@ example_libs() {
 		03_modulated_drums) echo "foundling midihelpers seqlib parameters" ;;
 		04_menu)            echo "foundling midihelpers mymenu" ;;
 		05_everything)      echo "foundling midihelpers seqlib parameters mymenu saveloadlib" ;;
-		06_sequencers)      echo "foundling midihelpers seqlib parameters mymenu" ;;
+		06_sequencers)      echo "uClock foundling midihelpers seqlib parameters mymenu" ;;
 		*)                  echo "unknown example: $1" >&2; exit 1 ;;
 	esac
 }
@@ -78,7 +80,7 @@ example_flags() {
 		03_modulated_drums) echo "-DENABLE_EUCLIDIAN -DENABLE_PARAMETERS -DENABLE_CV_INPUT" ;;
 		04_menu)            echo "-DENABLE_SCALES ${screen_flags[*]}" ;;
 		05_everything)      echo "-DENABLE_SCALES -DENABLE_EUCLIDIAN -DENABLE_PARAMETERS -DENABLE_CV_INPUT ${screen_flags[*]} -DENABLE_STORAGE -DENABLE_SD" ;;
-		06_sequencers)      echo "-DENABLE_SCALES -DENABLE_TIME_SIGNATURE -DENABLE_EUCLIDIAN -DENABLE_PARAMETERS ${screen_flags[*]}" ;;
+		06_sequencers)      echo "-DUSE_UCLOCK -DUSE_UCLOCK_SOFTWARE_TIMER -DENABLE_SHUFFLE -DENABLE_SCALES -DENABLE_TIME_SIGNATURE -DENABLE_EUCLIDIAN -DENABLE_PARAMETERS ${screen_flags[*]}" ;;
 	esac
 }
 
@@ -102,6 +104,12 @@ example_sources() {
 	echo "$deps/Bounce2/src/Bounce2.cpp"
 	local lib
 	for lib in $(example_libs "$name"); do
+		# uClock comes first: seqlib's shuffle registers with it while the program starts, so
+		# uClock's own start-up must already have run (C++ runs these in link order)
+		if [ "$lib" = uClock ]; then
+			echo "$deps/uClock/src/uClock.cpp"
+			continue
+		fi
 		if [ ! -d "$libs/$lib/src" ]; then
 			continue
 		fi

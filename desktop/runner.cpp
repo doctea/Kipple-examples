@@ -37,8 +37,10 @@ void desktop_sd_set_root(const char *folder);
 	#define PIN_POT 26
 #endif
 
-// The runner just prints MIDI (ExampleMidiOut does that), so sends go nowhere else.
+// The runner just prints MIDI (ExampleMidiOut does that), so sends go nowhere else, and it
+// plays in real time.
 void desktop_midi_send(uint8_t, uint8_t, uint8_t) {}
+uint32_t desktop_lookahead_us() { return 0; }
 
 #if defined(ENABLE_SCREEN)
 	#include "display_ili9341_t3n.h"
