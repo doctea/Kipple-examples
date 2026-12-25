@@ -54,8 +54,16 @@ Examples with a screen save the last frame to `build/desktop/<example>.run/scree
 To build against your own checkouts of the libraries, set `KIPPLE_LIBS` to the folder that
 holds them: `KIPPLE_LIBS=~/Arduino/my_libraries desktop/build.sh`.
 
-The desktop build uses a small stand-in for the Arduino core in `desktop/shim`. It doesn't
-read input yet, so the menus can't be driven from the keyboard.
+To drive the menus, pass a list of actions: `INPUT="s s r r b" desktop/build.sh 04_menu` turns
+and presses (`r`/`l` turn, `s` Select, `b` Back, `pot=512`), and saves the screen after each one
+as `step_01.png` and so on.
+
+The desktop build uses a small stand-in for the Arduino core in `desktop/shim`.
+
+## Try them in a browser
+
+`web/build.sh` builds the same examples with Emscripten, and `web/serve.sh` serves a page that
+shows the screen, has the controls and plays the notes. See [web/README.md](web/README.md).
 
 ## Build them for a Pico 2
 
@@ -104,6 +112,7 @@ The examples use the libraries' `develop` branches until their first tagged rele
   Everything board-specific is in here, so the examples themselves stay short.
 - **`include/example_screen.h`**: sets up the screen, encoder and buttons for mymenu.
 - **`desktop/`**: the desktop build script, the runner and the Arduino stand-in.
+- **`web/`**: the browser build, its page and the synth.
 
 The clock in `example_board.h` is deliberately simple. Real projects would use midihelpers'
 clock, which follows MIDI or CV clock and can use uClock.

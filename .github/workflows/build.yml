@@ -1,11 +1,23 @@
-name: desktop build
+name: build
 
 on: [push, pull_request]
 
 jobs:
-  build:
+  desktop:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Build and run every example on the desktop
         run: RUN_SECONDS=3 desktop/build.sh
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+      - name: Build every example for the browser
+        run: web/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web
+          path: web/dist

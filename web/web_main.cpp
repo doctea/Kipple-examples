@@ -1,0 +1,111 @@
+// Browser host: runs an example in a web page, built with Emscripten (see web/build.sh).
+//
+// The page (web/kipple.js) calls the kipple_* functions below to turn the encoder, press
+// buttons and move the pot, reads the screen from kipple_framebuffer(), and gets each MIDI
+// message through Module.onMidi(status, data1, data2, late_ms).
+
+#include <Arduino.h>
+#include <emscripten.h>
+#include "desktop_host.h"
+
+void setup();
+void loop();
+void desktop_sd_set_root(const char *folder);
+
+#ifndef ENCODER_STEP_DIVISOR
+	#define ENCODER_STEP_DIVISOR 4
+#endif
+#ifndef PIN_BUTTON_A
+	#define PIN_BUTTON_A 4
+#endif
+#ifndef PIN_BUTTON_B
+	#define PIN_BUTTON_B 5
+#endif
+#ifndef PIN_POT
+	#define PIN_POT 26
+#endif
+
+// When the tick that produced this message was due (example_board.h).
+extern uint32_t example_tick_due_us;
+
+EM_JS(void, kipple_js_midi, (int status, int data1, int data2, double late_ms), {
+	if (Module.onMidi)
+		Module.onMidi(status, data1, data2, late_ms);
+});
+
+// The page schedules each message a little ahead, minus how late it is, so notes stay in time
+// even though loop() only runs between animation frames.
+void desktop_midi_send(uint8_t status, uint8_t data1, uint8_t data2) {
+	const uint32_t late_us = micros() - example_tick_due_us;
+	kipple_js_midi(status, data1, data2, late_us / 1000.0);
+}
+
+#if defined(ENABLE_SCREEN)
+	#include "display_ili9341_t3n.h"
+	extern DisplayTranslator_ILI9341_T3N display;
+#endif
+
+extern "C" {
+
+EMSCRIPTEN_KEEPALIVE void kipple_turn(int clicks) {
+	desktop_encoder_position() += clicks * ENCODER_STEP_DIVISOR;
+}
+
+// which: 0 = Select (the encoder's switch), 1 = Back
+EMSCRIPTEN_KEEPALIVE void kipple_button(int which, int down) {
+	uint8_t pin = PIN_BUTTON_A;
+	if (which == 1)
+		pin = PIN_BUTTON_B;
+	int level = HIGH;      // buttons pull to GND when pressed
+	if (down)
+		level = LOW;
+	desktop_set_pin(pin, level);
+}
+
+// value: 0..1023
+EMSCRIPTEN_KEEPALIVE void kipple_pot(int value) {
+	desktop_set_analog(PIN_POT, value);
+}
+
+// The screen as 16-bit RGB565 pixels, or null if this example has none.
+EMSCRIPTEN_KEEPALIVE uint16_t *kipple_framebuffer() {
+	#if defined(ENABLE_SCREEN)
+		return display.tft->getFrameBuffer();
+	#else
+		return nullptr;
+	#endif
+}
+
+EMSCRIPTEN_KEEPALIVE int kipple_width() {
+	#if defined(ENABLE_SCREEN)
+		return display.tft->width();
+	#else
+		return 0;
+	#endif
+}
+
+EMSCRIPTEN_KEEPALIVE int kipple_height() {
+	#if defined(ENABLE_SCREEN)
+		return display.tft->height();
+	#else
+		return 0;
+	#endif
+}
+
+}   // extern "C"
+
+// Called once per animation frame: run the example for a few milliseconds, then hand back to
+// the browser so the page stays responsive.
+static void frame() {
+	const uint32_t start = millis();
+	do {
+		loop();
+	} while (millis() - start < 4);
+}
+
+int main() {
+	desktop_sd_set_root("/sd_card");     // in the browser's memory; lost when the page reloads
+	setup();
+	emscripten_set_main_loop(frame, 0, false);
+	return 0;
+}
