@@ -46,7 +46,7 @@
 		width: 240px; height: 120px; display: grid; place-items: center; text-align: center;
 		color: var(--dim); border: 1px dashed var(--edge); border-radius: 4px; padding: 12px;
 	}
-	.controls { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; width: 100%; }
+	.controls { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; width: 100%; }
 	button {
 		font: inherit; color: var(--text); background: #2f3339; border: 1px solid var(--edge);
 		border-radius: 6px; padding: 9px 0; cursor: pointer; user-select: none; touch-action: none;
@@ -88,10 +88,11 @@
 		<canvas id="screen" width="240" height="320" tabindex="0" hidden></canvas>
 		<div class="no-screen" id="no-screen" hidden>This example has no screen.<br>Listen, and watch the notes.</div>
 		<div class="controls" id="controls" hidden>
-			<button id="left" title="Turn left (← or scroll)">◀</button>
-			<button id="right" title="Turn right (→ or scroll)">▶</button>
-			<button id="select" title="Select (Enter)">Select</button>
-			<button id="back" title="Back (Esc)">Back</button>
+			<button id="left" title="Turn left (← or d, or scroll)">◀</button>
+			<button id="right" title="Turn right (→ or f, or scroll)">▶</button>
+			<button id="push" title="Push the encoder (Enter or b)">Push</button>
+			<button id="back" title="Back (Backspace, Esc or a; hold for QuickJump)">Back</button>
+			<button id="select" title="Select, the extra button (n)">Select</button>
 		</div>
 		<div class="pot" id="pot-box" hidden>
 			<label for="pot"><span>Pot / CV</span><span id="pot-value">0</span></label>
@@ -103,8 +104,9 @@
 		<section>
 			<h2 id="title"></h2>
 			<p id="description"></p>
-			<p id="keys" hidden>Keys: <kbd>←</kbd> <kbd>→</kbd> turn, <kbd>Enter</kbd> select, <kbd>Esc</kbd> back.
-				Or scroll on the screen.</p>
+			<p id="keys" hidden>Keys, as in the remote viewer: <kbd>←</kbd> <kbd>→</kbd> (or <kbd>d</kbd> <kbd>f</kbd>) turn,
+				<kbd>Enter</kbd> (<kbd>b</kbd>) push, <kbd>Backspace</kbd> (<kbd>a</kbd>) back, <kbd>n</kbd> select.
+				Or scroll on the screen. The bar along the bottom of the screen says what each one does.</p>
 		</section>
 		<section>
 			<h2>Sound</h2>
