@@ -500,8 +500,12 @@ function make_knob(index, label, initial) {
 
 	let drag_start_y = 0;
 	let drag_start_value = 0;
+	let dragging = false;
+	element.addEventListener('pointerup', () => { dragging = false; });
+	element.addEventListener('pointercancel', () => { dragging = false; });
 	element.addEventListener('pointerdown', (event) => {
 		event.preventDefault();
+		dragging = true;
 		element.setPointerCapture(event.pointerId);
 		drag_start_y = event.clientY;
 		drag_start_value = value;
@@ -516,9 +520,18 @@ function make_knob(index, label, initial) {
 		set(value - Math.sign(event.deltaY) * 0.02);
 	}, { passive: false });
 	element.addEventListener('dblclick', () => set(initial));
+	// Follow the example's knob position: a loaded patch moves it.
+	element.refresh = () => {
+		if (dragging)
+			return;
+		value = kipple._kipple_knob_position(index);
+		show();
+	};
 	show();
 	return element;
 }
+
+const knob_elements = [];
 
 function build_knobs() {
 	if (!kipple._kipple_knob_count)
@@ -538,7 +551,9 @@ function build_knobs() {
 			banks.set(bank_name, bank.querySelector('.knobs'));
 		}
 		const label = kipple.UTF8ToString(kipple._kipple_knob_label(i));
-		banks.get(bank_name).append(make_knob(i, label, kipple._kipple_knob_initial(i)));
+		const knob = make_knob(i, label, kipple._kipple_knob_initial(i));
+		knob_elements.push(knob);
+		banks.get(bank_name).append(knob);
 	}
 	$('knob-section').hidden = false;
 }
@@ -557,6 +572,118 @@ function build_transport() {
 	$('transport').hidden = count === 0;
 }
 
+function refresh_knobs() {
+	for (const knob of knob_elements)
+		knob.refresh();
+}
+
+// ─── patches: save, load, download, upload ───────────────────────────────────
+// The example saves its patch to a file in the browser's memory (lost on reload). Save also
+// keeps a copy in this browser's storage, for Load next time; Download and Upload move it as
+// a .txt file.
+
+const PATCH_STORAGE_KEY = 'kipple-patch-' + name;
+
+function patch_status(text) {
+	$('patch-status').textContent = text;
+}
+
+function read_patch_file() {
+	const path = kipple.UTF8ToString(kipple._kipple_patch_file());
+	try {
+		return kipple.FS.readFile(path, { encoding: 'utf8' });
+	} catch (error) {
+		return null;
+	}
+}
+
+function load_patch_text(text) {
+	const path = kipple.UTF8ToString(kipple._kipple_patch_file());
+	kipple.FS.writeFile(path, text);
+	const ok = kipple._kipple_patch_load();
+	refresh_knobs();
+	return ok;
+}
+
+function save_patch() {
+	if (!kipple._kipple_patch_save()) {
+		patch_status('Save failed');
+		return null;
+	}
+	const text = read_patch_file();
+	try {
+		localStorage.setItem(PATCH_STORAGE_KEY, text);
+		patch_status('Saved in this browser');
+	} catch (error) {
+		patch_status('Saved (this browser won\'t keep it: use Download)');
+	}
+	return text;
+}
+
+function load_saved_patch() {
+	let text = null;
+	try {
+		text = localStorage.getItem(PATCH_STORAGE_KEY);
+	} catch (error) {
+		text = null;
+	}
+	if (!text) {
+		patch_status('Nothing saved yet');
+		return;
+	}
+	if (load_patch_text(text))
+		patch_status('Loaded');
+	else
+		patch_status('Load failed');
+}
+
+function download_patch() {
+	const text = save_patch();
+	if (text === null)
+		return;
+	const link = document.createElement('a');
+	link.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
+	link.download = 'kipple-' + name + '-patch.txt';
+	link.click();
+	setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+async function upload_patch(file) {
+	const text = await file.text();
+	if (load_patch_text(text))
+		patch_status('Loaded ' + file.name);
+	else
+		patch_status('Couldn\'t load ' + file.name);
+}
+
+function build_patch() {
+	if (!kipple._kipple_patch_file)
+		return;
+	if (kipple.UTF8ToString(kipple._kipple_patch_file()) === '')
+		return;
+	const buttons = [
+		['Save', save_patch],
+		['Load', load_saved_patch],
+		['Download', download_patch],
+		['Upload', () => $('patch-upload').click()],
+	];
+	for (const [label, action] of buttons) {
+		const button = document.createElement('button');
+		button.textContent = label;
+		button.addEventListener('pointerdown', (event) => event.preventDefault());    // no focus
+		button.addEventListener('click', action);
+		$('patch-buttons').append(button);
+	}
+	$('patch-upload').addEventListener('change', (event) => {
+		const file = event.target.files[0];
+		event.target.value = '';
+		if (file)
+			upload_patch(file);
+	});
+	$('patch-box').hidden = false;
+	setInterval(refresh_knobs, 500);    // the screen's Storage page can load a patch too
+}
+
 // ─── load the example ────────────────────────────────────────────────────────
 
 const script = document.createElement('script');
@@ -569,6 +696,7 @@ script.onload = async () => {
 	});
 	build_knobs();
 	build_transport();
+	build_patch();
 	if (example.pot) {
 		const start = example.pot_start || 0;
 		$('pot').value = start;

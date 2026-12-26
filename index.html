@@ -51,6 +51,10 @@
 	.controls button { min-height: 56px; font-size: 17px; }
 	.transport { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
 	.transport button { flex: 1 1 30%; min-height: 44px; font-size: 14px; }
+	.patch { width: 100%; }
+	.patch .transport button { flex: 1 1 20%; }
+	.patch-title { font-size: 13px; color: var(--dim); margin: 4px 0; }
+	#patch-status { margin-left: 8px; }
 	button {
 		font: inherit; color: var(--text); background: #2f3339; border: 1px solid var(--edge);
 		border-radius: 8px; padding: 9px 0; cursor: pointer; user-select: none; touch-action: none;
@@ -122,6 +126,11 @@
 			<button id="select" title="Select, the extra button (n)">Select</button>
 		</div>
 		<div class="transport" id="transport" hidden></div>
+		<div class="patch" id="patch-box" hidden>
+			<div class="patch-title">Patch <span id="patch-status"></span></div>
+			<div class="transport" id="patch-buttons"></div>
+			<input type="file" id="patch-upload" accept=".txt,text/plain" hidden>
+		</div>
 		<div class="pot" id="pot-box" hidden>
 			<label for="pot"><span>Pot / CV</span><span id="pot-value">0</span></label>
 			<input type="range" id="pot" min="0" max="1023" value="0">
