@@ -14,8 +14,9 @@ const EXAMPLES = {
 	},
 	'03_modulated_drums': {
 		title: '03 modulated drums',
-		description: 'The drums again, with a slow LFO and the pot both connected to the overall density through the parameters library. Move the pot.',
+		description: 'The drums again, with a slow LFO and the pot both connected to the overall density through the parameters library. The pot is centred: down to silence, up to busy.',
 		pot: true,
+		pot_start: 512,
 	},
 	'04_menu': {
 		title: '04 menu',
@@ -39,6 +40,9 @@ const EXAMPLES = {
 
 const MAX_DELAY_MS = 100;    // never schedule further ahead than this (the clock runs 30 ms ahead)
 const DRUM_CHANNEL = 9;      // MIDI channel 10
+
+// Where the examples' source lives (the branch the page is built from).
+const SOURCE_URL = 'https://github.com/doctea/kipple-examples/blob/feat/web/examples/';
 
 const params = new URLSearchParams(location.search);
 let name = params.get('example');
@@ -68,6 +72,23 @@ $('controls').hidden = !example.screen;
 $('keys').hidden = !example.screen;
 $('no-screen').hidden = !!example.screen;
 $('pot-box').hidden = !example.pot;
+$('source-link').href = SOURCE_URL + name + '/main.cpp';
+
+// The build copies each example's main.cpp next to the page, so this shows exactly what's running.
+$('source-box').addEventListener('toggle', async () => {
+	if (!$('source-box').open || $('source').dataset.loaded)
+		return;
+	try {
+		const response = await fetch('src/' + name + '.cpp');
+		if (!response.ok)
+			throw new Error(response.status);
+		$('source').textContent = await response.text();
+		$('source').dataset.loaded = '1';
+	}
+	catch (error) {
+		$('source').textContent = "Couldn't load the source.";
+	}
+});
 
 // ─── notes log ───────────────────────────────────────────────────────────────
 
@@ -411,8 +432,7 @@ function draw() {
 	if (canvas.width !== width || canvas.height !== height || !image) {
 		canvas.width = width;
 		canvas.height = height;
-		canvas.style.width = width + 'px';
-		canvas.style.height = height + 'px';
+		canvas.style.aspectRatio = width + ' / ' + height;
 		image = context.createImageData(width, height);
 	}
 	const pixels = kipple.HEAPU16.subarray(pointer >> 1, (pointer >> 1) + width * height);
@@ -549,6 +569,12 @@ script.onload = async () => {
 	});
 	build_knobs();
 	build_transport();
+	if (example.pot) {
+		const start = example.pot_start || 0;
+		$('pot').value = start;
+		$('pot-value').textContent = start;
+		kipple._kipple_pot(start);
+	}
 	requestAnimationFrame(draw);
 };
 script.onerror = () => {
