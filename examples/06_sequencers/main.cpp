@@ -186,17 +186,10 @@ void setup() {
 	shuffle_pattern_wrapper[0]->set_steps(SWING, 16);
 	shuffle_pattern_wrapper[0]->set_amount(0.75f);   // 0..1 of the template; the Shuffle page changes it
 
-	// Menu: a page for tempo, then the pages each part makes for itself.
+	// Menu: the Progression switch, then the pages each part makes for itself (the conductor's
+	// adds the position and BPM line under it).
 	example_screen_begin();
 	menu->add_pinned(new LoopMarkerPanel(LOOP_LENGTH_TICKS, PPQN));    // where in the phrase we are
-	menu->add(new LambdaNumberControl<int>(      // int: mymenu shows float controls as percentages
-		"Tempo",
-		[](int v) { set_bpm((float)v); },
-		[]() -> int { return (int)bpm_current; },
-		nullptr,
-		40,
-		240
-	));
 	menu->add(new LambdaToggleControl(
 		"Progression",
 		[](bool v) { progression_on = v; },
