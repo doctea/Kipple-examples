@@ -122,6 +122,7 @@ void loop() {
 	while (example_clock_tick(bpm)) {
 		if (!drums_on)
 			continue;
+		parameter_manager->tick_sh();      // modulation slots with sample & hold sample here
 		sequencer->on_tick(ticks);
 		if (is_bpm_on_sixteenth(ticks))
 			output_processor->process();
