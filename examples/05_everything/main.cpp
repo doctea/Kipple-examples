@@ -109,6 +109,7 @@ void setup() {
 	menu->add_page("Storage");
 	menu->add(new ActionConfirmItem("Save", save_settings));
 	menu->add(new ActionItem("Load", load_settings));
+	menu->setup_quickjump();     // QuickJump: hold Back to see recent pages and jump between them
 	menu->select_page(0);
 	menu->start();
 

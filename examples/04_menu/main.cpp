@@ -61,6 +61,7 @@ void setup() {
 		},
 		[]() -> bool { return chords_on; }
 	));
+	menu->setup_quickjump();     // QuickJump: hold Back to see recent pages and jump between them
 	menu->select_page(0);
 	menu->start();
 }

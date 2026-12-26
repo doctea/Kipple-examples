@@ -47,6 +47,8 @@ build_one() {
 	# shellcheck disable=SC2046
 	em++ "${flags[@]}" $(example_flags "$name") "${includes[@]}" "${web_flags[@]}" \
 		"${sources[@]}" "$root/web/web_main.cpp" -o "$out/$name.js"
+	mkdir -p "$out/src"
+	cp "$root/examples/$name/main.cpp" "$out/src/$name.cpp"    # shown on the page
 }
 
 if [ "$#" -eq 0 ]; then

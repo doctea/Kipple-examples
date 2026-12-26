@@ -9,7 +9,7 @@
 //
 //   f / d      turn the encoder one click right / left
 //   b          push the encoder
-//   a          Back
+//   a          Back (A: hold it, for QuickJump)
 //   n          Select (the extra button)
 //   pot=N      set the pot to N (0..1023)
 //   kN=V       set knob N (from 1, as the page numbers them) to V (0..1023)
@@ -105,6 +105,12 @@ static bool do_action(const std::string &action) {
 	}
 	if (action == "a") {
 		press(PIN_BUTTON_B);
+		return true;
+	}
+	if (action == "A") {
+		desktop_set_pin(PIN_BUTTON_B, LOW);
+		run_for(700);
+		desktop_set_pin(PIN_BUTTON_B, HIGH);
 		return true;
 	}
 	if (action == "n") {

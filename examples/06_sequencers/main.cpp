@@ -319,6 +319,7 @@ void setup() {
 	output_processor->create_menu_items(true);   // outputs on one page: on/off and their settings
 	parameter_manager->addAllParameterInputMenuItems(menu, true);   // a page per modulation source
 	parameter_manager->addAllParameterInputOverviews(menu);         // and overviews of each group
+	menu->setup_quickjump();     // QuickJump: hold Back to see recent pages and jump between them
 	menu->select_page(0);
 	menu->start();
 	#if defined(DESKTOP_SIM)

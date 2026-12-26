@@ -3,7 +3,8 @@
 //
 // With ENABLE_PARAMETERS, seqlib exposes its settings as parameters ("Master density",
 // "Mutation amount", per-pattern steps/pulses/rotation...). Here a slow LFO and a pot on A0
-// are both connected to "Master density", so the patterns thin out and fill up on their own.
+// are both connected to "Master density", so the patterns thin out and fill up on their own;
+// the pot is centred, so turning it right down silences them.
 
 #include "example_board.h"
 #include "sequencer/Euclidian/Sequencer.h"
@@ -44,7 +45,14 @@ void setup() {
 	FloatParameter *density = parameter_manager->getParameterForName("Master density");
 	density->updateValueFromNormal(0.3f);    // base value; modulation is added on top
 	density->connect_input(lfo, 0.5f);
-	density->connect_input(pot, 0.5f);
+	// The pot is centred (U+- in the menu): in the middle it changes nothing, turned down it takes
+	// density away, turned up it adds. Centred slots sweep +-50% of the range at 100%, so 200%
+	// lets it reach silence even at the LFO's peak. Slot 1, as the LFO took slot 0.
+	density->set_slot_1_all(pot, 2.0f, MOD_SLOT_UNI_CENTERED);
+
+	#if defined(DESKTOP_SIM)
+		desktop_set_analog(PIN_POT, 512);    // start the stand-in pot in the middle, like the page's slider
+	#endif
 }
 
 void loop() {
