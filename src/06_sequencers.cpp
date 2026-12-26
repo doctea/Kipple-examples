@@ -40,6 +40,7 @@
 #include "sequencer/TuringMachine/TuringMachinePattern.h"
 #include "outputs/output_processor.h"
 #include "outputs/output_flexiarp.h"
+#include "outputs/output_chord_generator.h"
 #include "sequencer/shuffle.h"
 #include "ParameterManager.h"
 #include "voltage_sources/ArduinoPinVoltageSource.h"
@@ -334,6 +335,11 @@ void setup() {
 	// Outputs: drums (channel 10), Bass (3), Melody (1), Chords (2), and four FlexiArps (5).
 	setup_output(&midi_out, new FullDrumKitAndBassAndChordsMIDIOutputProcessor(&midi_out));
 	output_processor->set_requantise_held_notes(true);    // a key or chord change moves held notes too
+	// The Chords output plays the conductor's chord: the progression's type and inversion, and the
+	// Type and Inversion knobs. (Its own default is a triad in root position.)
+	MIDIChordGeneratorOutput *chords_output = (MIDIChordGeneratorOutput*)output_processor->get_output_for_label("Chords");
+	chords_output->chord_player.set_selected_chord(CHORD::GLOBAL);
+	chords_output->chord_player.set_inversion(CHORD_GLOBAL_INVERSION);
 	setup_flexiarp_outputs(output_processor, &midi_out, 4, 5);
 	// Arps 1 and 2 step through the current chord; 3 stays on the scale (the default), for contrast.
 	// Each output's menu page can change this.
