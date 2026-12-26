@@ -10,6 +10,7 @@
 //   the scale, and one starts silent for you to set up.
 // - midihelpers' Conductor holding the harmony: here it moves through I-V-vi-IV, one chord a
 //   bar, and the chords, bass and arps follow it. Its page lets you change key and scale.
+//   Turn "Progression" off on the first page to set or modulate the chord yourself.
 // - Shuffle (swing), with its own page to draw the template and set the amount.
 // - Modulation sources from the parameters library: a pot (or CV) input, tempo-synced and free
 //   LFOs, random steps at several rates, ramps locked to the bar and phrase, and the Turing
@@ -53,8 +54,13 @@ const int8_t SWING[16] = { 0, 8, 0, 8, 0, 8, 0, 8, 0, 8, 0, 8, 0, 8, 0, 8 };
 
 // one chord a bar: scale degrees, as in 01
 const int8_t progression[] = { 1, 5, 6, 4 };
+// Turn this off (first page) to leave the chord to the Harmony page and its modulation:
+// the progression would otherwise set Chord Degree, Type and Inversion back every bar.
+bool progression_on = true;
 
 void play_chord_for_bar(int bar) {
+	if (!progression_on)
+		return;
 	chord_identity_t chord;
 	chord.type = CHORD::TRIAD;
 	chord.degree = progression[bar % 4];
@@ -162,6 +168,7 @@ void setup() {
 	multi->addSequencer(turing);
 
 	setup_modulation_sources();
+	parameter_manager->addParameters(conductor->get_parameters());   // the Harmony page's parameters (walk, root, mode, chord)
 	parameter_manager->addInput(tm_pattern);     // the Turing machine is also a modulation source
 	parameter_manager->addParameters(shuffle_pattern_wrapper.getParameters());
 	sequencer->getParameters();
@@ -182,13 +189,18 @@ void setup() {
 	// Menu: a page for tempo, then the pages each part makes for itself.
 	example_screen_begin();
 	menu->add_pinned(new LoopMarkerPanel(LOOP_LENGTH_TICKS, PPQN));    // where in the phrase we are
-	menu->add(new LambdaNumberControl<float>(
+	menu->add(new LambdaNumberControl<int>(      // int: mymenu shows float controls as percentages
 		"Tempo",
-		[](float v) { set_bpm(v); },
-		[]() -> float { return bpm_current; },
+		[](int v) { set_bpm((float)v); },
+		[]() -> int { return (int)bpm_current; },
 		nullptr,
-		40.0f,
-		240.0f
+		40,
+		240
+	));
+	menu->add(new LambdaToggleControl(
+		"Progression",
+		[](bool v) { progression_on = v; },
+		[]() -> bool { return progression_on; }
 	));
 	conductor->make_menu_items(menu);
 	setup_menu_shuffle();                        // seqlib's shuffle page: template and amount
