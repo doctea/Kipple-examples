@@ -36,6 +36,11 @@ const EXAMPLES = {
 		screen: true,
 		bass_channel: 3,
 	},
+	'07_modulation': {
+		title: '07 modulation',
+		description: 'The parameters library on its own: a melody whose pitch, velocity, note length and density are moved by an LFO, a random source and two knobs. Each parameter has a page with its three slots: change the source, amount, mode, sample & hold or multiply there and hear what it does. Knob A thins the notes out; Knob B sets how much the LFO changes the note length.',
+		screen: true,
+	},
 };
 
 const MAX_DELAY_MS = 100;    // never schedule further ahead than this (the clock runs 30 ms ahead)

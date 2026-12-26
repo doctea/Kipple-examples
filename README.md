@@ -21,6 +21,7 @@ and each example's source on the page.
 | [04_menu](examples/04_menu/main.cpp) | The chords, with a screen to change tempo, key and scale | ✓ | ✓ | | | ✓ | |
 | [05_everything](examples/05_everything/main.cpp) | Modulated drums with a menu, saving settings to flash | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [06_sequencers](examples/06_sequencers/main.cpp) | A tour of seqlib: Euclidean patterns and their pages, a Turing machine, FlexiArps following an arranged chord progression, shuffle, a dozen modulation sources, knobs for density and harmony, held notes that follow key changes, and saving patches. Uses midihelpers' real clock (uClock) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| [07_modulation](examples/07_modulation/main.cpp) | The parameters library on its own: a melody whose pitch, velocity, note length and density are moved by an LFO, random values and knobs. Shows your own parameters, slot modes, sum and multiply, sample & hold, and the menus for all of it | ✓ | ✓ | | ✓ | ✓ | |
 
 What the libraries do:
 
@@ -31,9 +32,9 @@ What the libraries do:
 - **[mymenu](https://github.com/doctea/mymenu)**: menus on small screens, driven by an encoder and buttons.
 - **[saveloadlib](https://github.com/doctea/saveloadlib)**: saving and loading settings.
 
-| 04_menu | 05_everything | 06_sequencers |
-|---|---|---|
-| ![04_menu screen](docs/04_menu.png) | ![05_everything screen](docs/05_everything.png) | ![06_sequencers screen](docs/06_sequencers.png) |
+| 04_menu | 05_everything | 06_sequencers | 07_modulation |
+|---|---|---|---|
+| ![04_menu screen](docs/04_menu.png) | ![05_everything screen](docs/05_everything.png) | ![06_sequencers screen](docs/06_sequencers.png) | ![07_modulation's Pitch page](docs/07_modulation.png) |
 
 ## Try them on your computer
 
@@ -90,12 +91,12 @@ and it shows up as a USB MIDI device called "Kipple example".
 
 | Part | Pico 2 pins | Used by |
 |---|---|---|
-| Pot (or CV through a divider), 0–3.3 V | GP26 | 03, 05, 06 |
-| ST7789 screen, 240×320, SPI | SCK GP18, MOSI GP19, CS GP17, DC GP16, RST GP20 | 04, 05, 06 |
-| Rotary encoder | A GP2, B GP3 | 04, 05, 06 |
-| Encoder push switch, to GND | GP4 | 04, 05, 06 |
-| Back button, to GND | GP5 | 04, 05, 06 |
-| Select button, to GND | GP6 | 04, 05, 06 |
+| Pot (or CV through a divider), 0–3.3 V | GP26 | 03, 05, 06, 07 |
+| ST7789 screen, 240×320, SPI | SCK GP18, MOSI GP19, CS GP17, DC GP16, RST GP20 | 04, 05, 06, 07 |
+| Rotary encoder | A GP2, B GP3 | 04, 05, 06, 07 |
+| Encoder push switch, to GND | GP4 | 04, 05, 06, 07 |
+| Back button, to GND | GP5 | 04, 05, 06, 07 |
+| Select button, to GND | GP6 | 04, 05, 06, 07 |
 
 The pins are build flags in [platformio.ini](platformio.ini) and
 [include/example_board.h](include/example_board.h), so change them there to suit your board.
@@ -116,6 +117,11 @@ expect to fix small things on the first hardware build.
 The examples use the libraries' `develop` branches until their first tagged releases.
 
 Branches here: `main` is what's published and known to build; work happens on `develop`.
+
+## What's next
+
+[docs/roadmap.md](docs/roadmap.md): the examples still to write, which parts of Penfield could
+become libraries, and the way to a browser and desktop Penfield.
 
 ## How the examples are put together
 
