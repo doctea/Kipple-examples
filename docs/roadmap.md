@@ -160,6 +160,29 @@ Penfield's own code much.
 
 ---
 
+## Possibility: developing uLink and uMODULAR modules here
+
+Not started; noted for later. [uLink](https://github.com/doctea/uLink) is the I²C protocol
+between a uMODULAR brain and its modules (midilab's project; your fork has the CV and gate work).
+
+- **Everything simulated, in the browser.** uLink's core is plain C99 and already has a
+  simulated bus (`hal/posix_sim`: collisions, flash, reboots, stalls, the SYNC wire, faults). It
+  should build with Emscripten almost as it is. One page could run a brain and several modules,
+  with their buttons, LEDs and CV drawn on it, fault switches, and a log of the bus. A `Wire`
+  stand-in in kipple-replicant would let the Arduino and uCtrl sketches run unchanged.
+- **A real bus, through a Pico bridge.** A small Pico firmware does bus transfers for the page
+  (Web Serial, so Chrome and Edge). The page as the brain fits well: uLink's brain needs only
+  one `xfer()`. The Pico handles the third wire itself: it reads events when IRQ goes low, and
+  makes the SYNC pulses (2 µs or longer, too tight for a browser) from ticks the page sends
+  ahead. Flashing modules from a web page would come with it.
+- **The page as a module on a real brain:** not worth planning. A module must answer within
+  the brain's timeout, and a USB round trip per request is too close to it.
+
+If it goes ahead: the simulation first, then a brain (Penfield or Megalidian) driving simulated
+modules, then the bridge. Fixes for Emscripten could go upstream, as with uClock.
+
+---
+
 ## Not planned yet
 
 - A clickable APC40 on the page.
