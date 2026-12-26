@@ -31,9 +31,8 @@ const EXAMPLES = {
 	},
 	'06_sequencers': {
 		title: '06 sequencers',
-		description: 'All of seqlib: Euclidean patterns with their circle, grid and mutation pages, a Turing machine melody, FlexiArps following the chords, swing from the shuffle page, and lots of modulation sources (LFOs, randoms, bar ramps, the Turing machine and the pot), some already connected. Turn from the page title to look through the pages.',
+		description: 'All of seqlib, with knobs. Rhythm knobs set the drum densities, swing, the arps and mutation; Harmony knobs move the key, scale and chords, and everything follows. The Arrange pages edit the progression. Turn from the page title to look through the pages.',
 		screen: true,
-		pot: true,
 		bass_channel: 3,
 	},
 };
@@ -212,6 +211,16 @@ function on_midi(status, data1, data2, due_in_ms) {
 		synth_note_on(channel, data1, data2, when);
 	else if (type === 0x80 || type === 0x90)
 		synth_note_off(channel, data1, when);
+	else if (type === 0xB0 && (data1 === 123 || data1 === 120))    // All Notes Off / All Sound Off
+		synth_channel_off(channel, when);
+}
+
+function synth_channel_off(channel, when) {
+	for (const key of [...voices.keys()]) {
+		const [voice_channel, note] = key.split(':').map(Number);
+		if (voice_channel === channel)
+			synth_note_off(voice_channel, note, when);
+	}
 }
 
 // ─── Web MIDI outputs ────────────────────────────────────────────────────────
@@ -302,10 +311,27 @@ function hold(button_id, which) {
 	button.addEventListener('pointercancel', () => set(false));
 }
 
+// The turn buttons repeat while held, like holding a key (and like the remote viewer).
+const REPEAT_DELAY_MS = 350;
+const REPEAT_EVERY_MS = 90;
 for (const [button_id, clicks] of [['left', -1], ['right', 1]]) {
 	const button = $(button_id);
-	button.addEventListener('pointerdown', (event) => event.preventDefault());    // no focus, as above
-	button.addEventListener('click', () => turn(clicks));
+	let delay_timer = null;
+	let repeat_timer = null;
+	const stop = () => {
+		clearTimeout(delay_timer);
+		clearInterval(repeat_timer);
+		button.classList.remove('down');
+	};
+	button.addEventListener('pointerdown', (event) => {
+		event.preventDefault();     // no focus, as above
+		button.setPointerCapture(event.pointerId);
+		button.classList.add('down');
+		turn(clicks);
+		delay_timer = setTimeout(() => { repeat_timer = setInterval(() => turn(clicks), REPEAT_EVERY_MS); }, REPEAT_DELAY_MS);
+	});
+	button.addEventListener('pointerup', stop);
+	button.addEventListener('pointercancel', stop);
 }
 hold('push', 0);
 hold('back', 1);
@@ -401,6 +427,116 @@ function draw() {
 	context.putImageData(image, 0, 0);
 }
 
+// ─── the example's knobs and buttons ────────────────────────────────────────
+// The example declares these (desktop_add_knob(), desktop_add_action()); the page just draws them.
+
+const KNOB_SWEEP = 270;          // degrees from fully left to fully right
+const DRAG_FULL_RANGE_PX = 180;  // dragging this far covers the whole range
+
+function arc_point(angle_degrees, radius) {
+	const radians = (angle_degrees - 90) * Math.PI / 180;
+	return [32 + radius * Math.cos(radians), 32 + radius * Math.sin(radians)];
+}
+
+function arc_path(from_degrees, to_degrees, radius) {
+	const [x1, y1] = arc_point(from_degrees, radius);
+	const [x2, y2] = arc_point(to_degrees, radius);
+	const large = to_degrees - from_degrees > 180 ? 1 : 0;
+	return `M ${x1} ${y1} A ${radius} ${radius} 0 ${large} 1 ${x2} ${y2}`;
+}
+
+function make_knob(index, label, initial) {
+	const element = document.createElement('div');
+	element.className = 'knob';
+	element.innerHTML = `
+		<svg viewBox="0 0 64 64" aria-hidden="true">
+			<path class="track" fill="none" stroke="#3a3e45" stroke-width="6" stroke-linecap="round"/>
+			<path class="level" fill="none" stroke="var(--accent)" stroke-width="6" stroke-linecap="round"/>
+			<circle cx="32" cy="32" r="19" fill="#2f3339"/>
+			<line class="pointer" x1="32" y1="32" x2="32" y2="16" stroke="var(--text)" stroke-width="3" stroke-linecap="round"/>
+		</svg>
+		<div class="name"></div>
+		<div class="value"></div>`;
+	element.querySelector('.name').textContent = label;
+	element.querySelector('.track').setAttribute('d', arc_path(-KNOB_SWEEP / 2, KNOB_SWEEP / 2, 26));
+	element.title = label + ' (drag up/down, scroll, double-click to reset)';
+
+	let value = initial;
+	const show = () => {
+		const angle = -KNOB_SWEEP / 2 + value * KNOB_SWEEP;
+		const level = element.querySelector('.level');
+		if (value > 0.001)
+			level.setAttribute('d', arc_path(-KNOB_SWEEP / 2, angle, 26));
+		else
+			level.setAttribute('d', '');
+		element.querySelector('.pointer').setAttribute('transform', `rotate(${angle} 32 32)`);
+		element.querySelector('.value').textContent = Math.round(value * 100) + '%';
+	};
+	const set = (new_value) => {
+		value = Math.min(Math.max(new_value, 0), 1);
+		show();
+		kipple._kipple_knob(index, value);
+	};
+
+	let drag_start_y = 0;
+	let drag_start_value = 0;
+	element.addEventListener('pointerdown', (event) => {
+		event.preventDefault();
+		element.setPointerCapture(event.pointerId);
+		drag_start_y = event.clientY;
+		drag_start_value = value;
+	});
+	element.addEventListener('pointermove', (event) => {
+		if (!element.hasPointerCapture(event.pointerId))
+			return;
+		set(drag_start_value + (drag_start_y - event.clientY) / DRAG_FULL_RANGE_PX);
+	});
+	element.addEventListener('wheel', (event) => {
+		event.preventDefault();
+		set(value - Math.sign(event.deltaY) * 0.02);
+	}, { passive: false });
+	element.addEventListener('dblclick', () => set(initial));
+	show();
+	return element;
+}
+
+function build_knobs() {
+	if (!kipple._kipple_knob_count)
+		return;
+	const count = kipple._kipple_knob_count();
+	if (count === 0)
+		return;
+	const banks = new Map();
+	for (let i = 0; i < count; i++) {
+		const bank_name = kipple.UTF8ToString(kipple._kipple_knob_bank(i));
+		if (!banks.has(bank_name)) {
+			const bank = document.createElement('div');
+			bank.className = 'bank';
+			bank.innerHTML = '<h3></h3><div class="knobs"></div>';
+			bank.querySelector('h3').textContent = bank_name;
+			$('banks').append(bank);
+			banks.set(bank_name, bank.querySelector('.knobs'));
+		}
+		const label = kipple.UTF8ToString(kipple._kipple_knob_label(i));
+		banks.get(bank_name).append(make_knob(i, label, kipple._kipple_knob_initial(i)));
+	}
+	$('knob-section').hidden = false;
+}
+
+function build_transport() {
+	if (!kipple._kipple_action_count)
+		return;
+	const count = kipple._kipple_action_count();
+	for (let i = 0; i < count; i++) {
+		const button = document.createElement('button');
+		button.textContent = kipple.UTF8ToString(kipple._kipple_action_label(i));
+		button.addEventListener('pointerdown', (event) => event.preventDefault());    // no focus
+		button.addEventListener('click', () => kipple._kipple_action(i));
+		$('transport').append(button);
+	}
+	$('transport').hidden = count === 0;
+}
+
 // ─── load the example ────────────────────────────────────────────────────────
 
 const script = document.createElement('script');
@@ -411,6 +547,8 @@ script.onload = async () => {
 		print: (text) => console.log(text),
 		printErr: (text) => console.warn(text),
 	});
+	build_knobs();
+	build_transport();
 	requestAnimationFrame(draw);
 };
 script.onerror = () => {

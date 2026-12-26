@@ -47,10 +47,21 @@
 		color: var(--dim); border: 1px dashed var(--edge); border-radius: 4px; padding: 12px;
 	}
 	.controls { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; width: 100%; }
+	.controls button { min-height: 56px; font-size: 17px; }
+	.transport { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+	.transport button { flex: 1 1 30%; min-height: 44px; font-size: 14px; }
 	button {
 		font: inherit; color: var(--text); background: #2f3339; border: 1px solid var(--edge);
-		border-radius: 6px; padding: 9px 0; cursor: pointer; user-select: none; touch-action: none;
+		border-radius: 8px; padding: 9px 0; cursor: pointer; user-select: none; touch-action: none;
+		-webkit-user-select: none;
 	}
+	.bank { margin-bottom: 18px; }
+	.bank h3 { font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--dim); margin: 0 0 8px; }
+	.knobs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+	.knob { display: flex; flex-direction: column; align-items: center; gap: 4px; touch-action: none; user-select: none; cursor: ns-resize; }
+	.knob svg { width: 64px; height: 64px; }
+	.knob .name { font-size: 13px; text-align: center; line-height: 1.2; }
+	.knob .value { font: 12px ui-monospace, monospace; color: var(--dim); }
 	button:active, button.down { background: var(--accent); color: #1a1a1a; }
 	.pot { width: 100%; }
 	.pot label { display: flex; justify-content: space-between; color: var(--dim); font-size: 13px; }
@@ -94,6 +105,7 @@
 			<button id="back" title="Back (Backspace, Esc or a; hold for QuickJump)">Back</button>
 			<button id="select" title="Select, the extra button (n)">Select</button>
 		</div>
+		<div class="transport" id="transport" hidden></div>
 		<div class="pot" id="pot-box" hidden>
 			<label for="pot"><span>Pot / CV</span><span id="pot-value">0</span></label>
 			<input type="range" id="pot" min="0" max="1023" value="0">
@@ -107,6 +119,11 @@
 			<p id="keys" hidden>Keys, as in the remote viewer: <kbd>←</kbd> <kbd>→</kbd> (or <kbd>d</kbd> <kbd>f</kbd>) turn,
 				<kbd>Enter</kbd> (<kbd>b</kbd>) push, <kbd>Backspace</kbd> (<kbd>a</kbd>) back, <kbd>n</kbd> select.
 				Or scroll on the screen. The bar along the bottom of the screen says what each one does.</p>
+		</section>
+		<section id="knob-section" hidden>
+			<h2>Knobs</h2>
+			<p>Drag up and down, or scroll. Double-click to reset. Each knob is a modulation source in the menus too.</p>
+			<div id="banks"></div>
 		</section>
 		<section>
 			<h2>Sound</h2>
