@@ -11,6 +11,7 @@
 void setup();
 void loop();
 void desktop_sd_set_root(const char *folder);
+const char *desktop_sd_root();
 
 #ifndef ENCODER_STEP_DIVISOR
 	#define ENCODER_STEP_DIVISOR 4
@@ -124,7 +125,6 @@ EMSCRIPTEN_KEEPALIVE void kipple_action(int index) {
 
 // The example's patch file, for the page's Save / Download / Upload (see desktop_set_patch()).
 // The path is where the file is in the browser's in-memory file system.
-#include "desktop_sd.h"
 EMSCRIPTEN_KEEPALIVE const char *kipple_patch_file() {
 	static char full_path[160];
 	if (desktop_patch_path()[0] == '\0')
