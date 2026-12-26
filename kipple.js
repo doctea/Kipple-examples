@@ -42,7 +42,7 @@ const MAX_DELAY_MS = 100;    // never schedule further ahead than this (the cloc
 const DRUM_CHANNEL = 9;      // MIDI channel 10
 
 // Where the examples' source lives (the branch the page is built from).
-const SOURCE_URL = 'https://github.com/doctea/Kipple-examples/blob/main/examples/';
+const SOURCE_URL = 'https://github.com/doctea/kipple-examples/blob/main/examples/';
 
 const params = new URLSearchParams(location.search);
 let name = params.get('example');
