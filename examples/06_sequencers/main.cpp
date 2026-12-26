@@ -333,6 +333,7 @@ void setup() {
 
 	// Outputs: drums (channel 10), Bass (3), Melody (1), Chords (2), and four FlexiArps (5).
 	setup_output(&midi_out, new FullDrumKitAndBassAndChordsMIDIOutputProcessor(&midi_out));
+	output_processor->set_requantise_held_notes(true);    // a key or chord change moves held notes too
 	setup_flexiarp_outputs(output_processor, &midi_out, 4, 5);
 	// Arps 1 and 2 step through the current chord; 3 stays on the scale (the default), for contrast.
 	// Each output's menu page can change this.
