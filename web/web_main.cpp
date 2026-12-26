@@ -77,6 +77,44 @@ EMSCRIPTEN_KEEPALIVE void kipple_pot(int value) {
 	desktop_set_analog(PIN_POT, value);
 }
 
+// The example's knobs, for the page to draw (see desktop_add_knob()).
+EMSCRIPTEN_KEEPALIVE int kipple_knob_count() {
+	return desktop_knob_count();
+}
+EMSCRIPTEN_KEEPALIVE const char *kipple_knob_label(int index) {
+	const DesktopKnob *knob = desktop_get_knob(index);
+	if (knob == nullptr)
+		return "";
+	return knob->label;
+}
+EMSCRIPTEN_KEEPALIVE const char *kipple_knob_bank(int index) {
+	const DesktopKnob *knob = desktop_get_knob(index);
+	if (knob == nullptr)
+		return "";
+	return knob->bank;
+}
+EMSCRIPTEN_KEEPALIVE float kipple_knob_initial(int index) {
+	const DesktopKnob *knob = desktop_get_knob(index);
+	if (knob == nullptr)
+		return 0.0f;
+	return knob->initial;
+}
+// value: 0..1
+EMSCRIPTEN_KEEPALIVE void kipple_knob(int index, float value) {
+	desktop_set_knob(index, value);
+}
+
+// The example's actions, as buttons (see desktop_add_action()).
+EMSCRIPTEN_KEEPALIVE int kipple_action_count() {
+	return desktop_action_count();
+}
+EMSCRIPTEN_KEEPALIVE const char *kipple_action_label(int index) {
+	return desktop_action_label(index);
+}
+EMSCRIPTEN_KEEPALIVE void kipple_action(int index) {
+	desktop_run_action(index);
+}
+
 // The screen as 16-bit RGB565 pixels, or null if this example has none.
 EMSCRIPTEN_KEEPALIVE uint16_t *kipple_framebuffer() {
 	#if defined(ENABLE_SCREEN)

@@ -12,6 +12,8 @@
 //   a          Back
 //   n          Select (the extra button)
 //   pot=N      set the pot to N (0..1023)
+//   kN=V       set knob N (from 1, as the page numbers them) to V (0..1023)
+//   xN         run the example's action N (from 1): Pause, Restart, Panic...
 //
 // e.g.  runner 5 "f f b f a"
 
@@ -112,6 +114,17 @@ static bool do_action(const std::string &action) {
 	if (action.rfind("pot=", 0) == 0) {
 		desktop_set_analog(PIN_POT, atoi(action.c_str() + 4));
 		return true;
+	}
+	if (action[0] == 'x' && action.size() > 1) {
+		const int index = atoi(action.c_str() + 1) - 1;
+		desktop_run_action(index);
+		return index >= 0 && index < desktop_action_count();
+	}
+	const size_t equals = action.find('=');
+	if (action[0] == 'k' && equals != std::string::npos) {
+		const int knob = atoi(action.c_str() + 1) - 1;
+		desktop_set_knob(knob, atoi(action.c_str() + equals + 1) / 1023.0f);
+		return knob >= 0 && knob < desktop_knob_count();
 	}
 	return false;
 }

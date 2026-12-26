@@ -38,4 +38,66 @@ int32_t &desktop_encoder_position() {
 	return encoder_position;
 }
 
+static DesktopKnob knobs[DESKTOP_MAX_KNOBS];
+static int knob_count = 0;
+
+void desktop_add_knob(const char *label, const char *bank, uint8_t pin, float initial) {
+	if (knob_count >= DESKTOP_MAX_KNOBS)
+		return;
+	knobs[knob_count] = { label, bank, pin, initial };
+	knob_count++;
+	desktop_set_analog(pin, (int)(initial * 1023.0f + 0.5f));
+}
+
+int desktop_knob_count() {
+	return knob_count;
+}
+
+const DesktopKnob *desktop_get_knob(int index) {
+	if (index < 0 || index >= knob_count)
+		return nullptr;
+	return &knobs[index];
+}
+
+struct DesktopAction {
+	const char *label;
+	void (*run)();
+};
+static DesktopAction actions[DESKTOP_MAX_ACTIONS];
+static int action_count = 0;
+
+void desktop_add_action(const char *label, void (*run)()) {
+	if (action_count >= DESKTOP_MAX_ACTIONS)
+		return;
+	actions[action_count] = { label, run };
+	action_count++;
+}
+
+int desktop_action_count() {
+	return action_count;
+}
+
+const char *desktop_action_label(int index) {
+	if (index < 0 || index >= action_count)
+		return "";
+	return actions[index].label;
+}
+
+void desktop_run_action(int index) {
+	if (index < 0 || index >= action_count)
+		return;
+	actions[index].run();
+}
+
+void desktop_set_knob(int index, float value) {
+	const DesktopKnob *knob = desktop_get_knob(index);
+	if (knob == nullptr)
+		return;
+	if (value < 0.0f)
+		value = 0.0f;
+	if (value > 1.0f)
+		value = 1.0f;
+	desktop_set_analog(knob->pin, (int)(value * 1023.0f + 0.5f));
+}
+
 #endif

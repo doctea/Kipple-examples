@@ -29,6 +29,12 @@ control does at that moment.
 | Select (the extra button) | Select | n |
 | Pot / CV input | slider | |
 
+Holding ◀ or ▶ repeats, and holding Back gives QuickJump, as on the hardware.
+
+An example can also declare **knobs** (`desktop_add_knob()`) and **buttons** for actions such as
+pause, restart and panic (`desktop_add_action()`); the page draws whatever it declares. 06 has
+two banks of knobs, Rhythm and Harmony, each one a modulation source in the menus too.
+
 ## Sound
 
 - **Built-in synth:** chords as triangle waves, bass as a sawtooth, and simple drum sounds on
