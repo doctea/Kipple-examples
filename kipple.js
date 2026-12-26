@@ -533,6 +533,28 @@ function make_knob(index, label, initial) {
 
 const knob_elements = [];
 
+const OPEN_BANK_KEY = 'kipple-open-bank-' + name;
+
+// Show one bank (or none, folded away) and remember which.
+function open_bank(bank_name) {
+	for (const tab of $('bank-tabs').children)
+		tab.classList.toggle('open', tab.dataset.bank === bank_name);
+	for (const bank of $('banks').children)
+		bank.hidden = bank.dataset.bank !== bank_name;
+	try {
+		localStorage.setItem(OPEN_BANK_KEY, bank_name);
+	} catch (error) {
+		// no storage here: it just won't be remembered
+	}
+	update_drawer_space();
+}
+
+// On a phone the knobs are a drawer over the bottom of the page: leave room for it.
+function update_drawer_space() {
+	const height = $('knob-section').getBoundingClientRect().height;
+	document.body.style.setProperty('--drawer-height', Math.ceil(height) + 'px');
+}
+
 function build_knobs() {
 	if (!kipple._kipple_knob_count)
 		return;
@@ -544,11 +566,23 @@ function build_knobs() {
 		const bank_name = kipple.UTF8ToString(kipple._kipple_knob_bank(i));
 		if (!banks.has(bank_name)) {
 			const bank = document.createElement('div');
-			bank.className = 'bank';
-			bank.innerHTML = '<h3></h3><div class="knobs"></div>';
-			bank.querySelector('h3').textContent = bank_name;
+			bank.className = 'knobs';
+			bank.dataset.bank = bank_name;
 			$('banks').append(bank);
-			banks.set(bank_name, bank.querySelector('.knobs'));
+			banks.set(bank_name, bank);
+
+			const tab = document.createElement('button');
+			tab.textContent = bank_name;
+			tab.dataset.bank = bank_name;
+			tab.addEventListener('pointerdown', (event) => event.preventDefault());    // no focus
+			tab.addEventListener('click', () => {
+				// the open tab folds the knobs away; another tab opens its bank
+				if (tab.classList.contains('open'))
+					open_bank('');
+				else
+					open_bank(bank_name);
+			});
+			$('bank-tabs').append(tab);
 		}
 		const label = kipple.UTF8ToString(kipple._kipple_knob_label(i));
 		const knob = make_knob(i, label, kipple._kipple_knob_initial(i));
@@ -556,6 +590,18 @@ function build_knobs() {
 		banks.get(bank_name).append(knob);
 	}
 	$('knob-section').hidden = false;
+	document.body.classList.add('has-drawer');
+
+	let start_bank = banks.keys().next().value;
+	try {
+		const saved = localStorage.getItem(OPEN_BANK_KEY);
+		if (saved !== null && (saved === '' || banks.has(saved)))
+			start_bank = saved;
+	} catch (error) {
+		// no storage: open the first bank
+	}
+	open_bank(start_bank);
+	window.addEventListener('resize', update_drawer_space);
 }
 
 function build_transport() {

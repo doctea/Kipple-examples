@@ -1,7 +1,7 @@
 // 06 sequencers: a tour of seqlib, with its own menu pages for everything.
 // Libraries: midihelpers, seqlib, parameters, mymenu, saveloadlib (+ foundling, uClock)
 // Build flags: -DUSE_UCLOCK -DENABLE_SHUFFLE -DENABLE_SCALES -DENABLE_TIME_SIGNATURE
-//              -DENABLE_ARRANGER -DNUM_SONG_SECTIONS=1 -DNUM_GLOBAL_DENSITY_GROUPS=5
+//              -DENABLE_ARRANGER -DNUM_SONG_SECTIONS=1 -DNUM_GLOBAL_DENSITY_GROUPS=6
 //              -DENABLE_EUCLIDIAN -DENABLE_PARAMETERS -DENABLE_CV_INPUT -DENABLE_STORAGE
 //              (and ENABLE_SD on the desktop or ENABLE_LITTLEFS on the Pico; and the screen flags)
 //
@@ -78,10 +78,10 @@ struct DensityGroupMapping {
 const DensityGroupMapping DENSITY_GROUPS[] = {
 	{ "Kick", 0 }, { "Stick", 0 }, { "Clap", 0 }, { "Snare", 0 },
 	{ "HiTom", 1 }, { "LoTom", 1 }, { "Tamb", 1 }, { "Vibra", 1 },
-	{ "PHH", 2 }, { "OHH", 2 }, { "CHH", 2 }, { "Cymbal 1", 2 }, { "Cymbal 2", 2 },
-	{ "Splash", 2 }, { "Ride Bell", 2 }, { "Ride Cymbal", 2 },
-	{ "Bass", 3 }, { "Melody", 3 }, { "Chords", 3 },
-	{ "FlexiArp 1", 4 }, { "FlexiArp 2", 4 }, { "FlexiArp 3", 4 }, { "FlexiArp 4", 4 },
+	{ "PHH", 2 }, { "OHH", 2 }, { "CHH", 2 },
+	{ "Cymbal 1", 3 }, { "Cymbal 2", 3 }, { "Splash", 3 }, { "Ride Bell", 3 }, { "Ride Cymbal", 3 },
+	{ "Bass", 4 }, { "Melody", 4 }, { "Chords", 4 },
+	{ "FlexiArp 1", 5 }, { "FlexiArp 2", 5 }, { "FlexiArp 3", 5 }, { "FlexiArp 4", 5 },
 };
 
 void setup_arranger() {
@@ -204,10 +204,11 @@ void connect(const char *parameter_name, const char *input_name, float amount) {
 	const KnobMapping KNOBS[] = {
 		{ "Drums",      "Rhythm",  "Global density 0" },    // the density groups are set in DENSITY_GROUPS
 		{ "Toms+perc",  "Rhythm",  "Global density 1" },
-		{ "Hats+cym",   "Rhythm",  "Global density 2" },
-		{ "Bass+chords","Rhythm",  "Global density 3" },
+		{ "Hats",       "Rhythm",  "Global density 2" },
+		{ "Cymbals",    "Rhythm",  "Global density 3" },
+		{ "Bass+chords","Rhythm",  "Global density 4" },
+		{ "Arps",       "Rhythm",  "Global density 5" },
 		{ "Swing",      "Rhythm",  "Shuffle amount 0" },
-		{ "Arps",       "Rhythm",  "Global density 4" },
 		{ "TM mutate",  "Rhythm",  "TM 0 probability" },
 		{ "Mutation",   "Rhythm",  "Mutation amount" },
 		{ "Key",        "Harmony", "Root Note" },
@@ -220,7 +221,6 @@ void connect(const char *parameter_name, const char *input_name, float amount) {
 	const unsigned NUM_KNOBS = sizeof(KNOBS) / sizeof(KNOBS[0]);
 	const uint8_t KNOB_PIN_BASE = 40;    // pins nothing else uses
 	BaseParameterInput *knob_inputs[NUM_KNOBS];
-	FloatParameter *knob_parameters[NUM_KNOBS];
 
 	// Before the menus, so the knobs get input pages like the other sources.
 	void setup_knob_inputs() {
@@ -250,7 +250,6 @@ void connect(const char *parameter_name, const char *input_name, float amount) {
 	void connect_knobs() {
 		for (unsigned i = 0 ; i < NUM_KNOBS ; i++) {
 			FloatParameter *parameter = find_knob_parameter(KNOBS[i]);
-			knob_parameters[i] = parameter;
 			if (parameter == nullptr) {
 				Serial_printf("connect_knobs(): no parameter '%s'\n", KNOBS[i].parameter);
 				continue;
@@ -258,16 +257,6 @@ void connect(const char *parameter_name, const char *input_name, float amount) {
 			desktop_add_knob(KNOBS[i].label, KNOBS[i].bank, KNOB_PIN_BASE + i, parameter->getCurrentNormalValue());
 			parameter->updateValueFromNormal(0.0f);
 			parameter->connect_input(knob_inputs[i], 1.0f);
-		}
-	}
-
-	// The knob alone sets each of these parameters, from a base of 0. A patch saves some of them
-	// (the Conductor's key and chord) as the modulated value, so put the bases back after a load,
-	// or the knob's share would be added twice.
-	void reset_knob_parameter_bases() {
-		for (unsigned i = 0 ; i < NUM_KNOBS ; i++) {
-			if (knob_parameters[i] != nullptr)
-				knob_parameters[i]->updateValueFromNormal(0.0f);
 		}
 	}
 
@@ -326,9 +315,6 @@ bool save_patch() {
 
 bool load_patch() {
 	const bool ok = sl_load_from_file_into(patch, PATCH_FILE);
-	#if defined(DESKTOP_SIM)
-		reset_knob_parameter_bases();
-	#endif
 	if (ok)
 		menu->set_last_message("Loaded");
 	else
@@ -392,8 +378,8 @@ void setup() {
 	#else
 		// A few connections to start with, so the modulation is audible straight away.
 		connect("Global density 0", "LFO 2bar", 0.4f);     // kick, stick, clap and snare breathe
-		connect("Global density 2", "Rand beat", 0.5f);    // hats and cymbals vary beat by beat
-		connect("Global density 4", "TM", 0.6f);           // the arps follow the Turing machine
+		connect("Global density 2", "Rand beat", 0.5f);    // hats vary beat by beat
+		connect("Global density 5", "TM", 0.6f);           // the arps follow the Turing machine
 		connect("Global density 1", "Pot", 0.8f);          // toms, tambourine and vibraslap: on the pot
 	#endif
 
@@ -468,6 +454,7 @@ void on_tick(uint32_t tick) {
 	}
 	ticks = tick;
 	example_tick_due_us = uClock.getTickDueMicros();     // the browser schedules notes for this
+	parameter_manager->tick_sh();      // modulation slots with sample & hold take their samples here
 	if (is_bpm_on_bar(ticks))
 		arranger->on_bar(BPM_CURRENT_BAR_OF_PHRASE);
 	if (is_bpm_on_phrase(ticks))
