@@ -60,7 +60,7 @@ screen_flags=(
 	-DENABLE_SCREEN -DTFT_ILI9341_T3N -DTFT_WIDTH=240 -DTFT_HEIGHT=320 -DSCREEN_ROTATION=0
 	-DTFT_CS=9 -DTFT_DC=10 -DTFT_RST=-1 -DTFT_MOSI=11 -DTFT_SCLK=13 -DTFT_MISO=12
 	-DENCODER_KNOB_L=2 -DENCODER_KNOB_R=3 -DENCODER_STEP_DIVISOR=4 -DPIN_BUTTON_A=4 -DPIN_BUTTON_B=5 -DPIN_BUTTON_C=6
-	-DENABLE_MENU_CONTEXT_HELP=1
+	-DENABLE_MENU_CONTEXT_HELP=1 -DMOD_SLOT_FANCY_SYMBOLS
 )
 
 example_libs() {
@@ -70,7 +70,7 @@ example_libs() {
 		03_modulated_drums) echo "foundling midihelpers seqlib parameters" ;;
 		04_menu)            echo "foundling midihelpers mymenu" ;;
 		05_everything)      echo "foundling midihelpers seqlib parameters mymenu saveloadlib" ;;
-		06_sequencers)      echo "uClock foundling midihelpers seqlib parameters mymenu" ;;
+		06_sequencers)      echo "uClock foundling midihelpers seqlib parameters mymenu saveloadlib" ;;
 		*)                  echo "unknown example: $1" >&2; exit 1 ;;
 	esac
 }
@@ -81,7 +81,7 @@ example_flags() {
 		03_modulated_drums) echo "-DENABLE_EUCLIDIAN -DENABLE_PARAMETERS -DENABLE_CV_INPUT" ;;
 		04_menu)            echo "-DENABLE_SCALES ${screen_flags[*]}" ;;
 		05_everything)      echo "-DENABLE_SCALES -DENABLE_EUCLIDIAN -DENABLE_PARAMETERS -DENABLE_CV_INPUT ${screen_flags[*]} -DENABLE_STORAGE -DENABLE_SD" ;;
-		06_sequencers)      echo "-DENABLE_ARRANGER -DNUM_SONG_SECTIONS=1 -DNUM_GLOBAL_DENSITY_GROUPS=5 -DENABLE_CV_INPUT -DUSE_UCLOCK -DUSE_UCLOCK_SOFTWARE_TIMER -DENABLE_SHUFFLE -DENABLE_SCALES -DENABLE_TIME_SIGNATURE -DENABLE_EUCLIDIAN -DENABLE_PARAMETERS ${screen_flags[*]}" ;;
+		06_sequencers)      echo "-DENABLE_ARRANGER -DNUM_SONG_SECTIONS=1 -DNUM_GLOBAL_DENSITY_GROUPS=5 -DENABLE_CV_INPUT -DUSE_UCLOCK -DUSE_UCLOCK_SOFTWARE_TIMER -DENABLE_SHUFFLE -DENABLE_SCALES -DENABLE_TIME_SIGNATURE -DENABLE_EUCLIDIAN -DENABLE_PARAMETERS ${screen_flags[*]} -DENABLE_STORAGE -DENABLE_SD" ;;
 	esac
 }
 

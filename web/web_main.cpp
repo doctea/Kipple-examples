@@ -99,6 +99,13 @@ EMSCRIPTEN_KEEPALIVE float kipple_knob_initial(int index) {
 		return 0.0f;
 	return knob->initial;
 }
+// Where the knob is now, 0..1 (it moves when a patch is loaded).
+EMSCRIPTEN_KEEPALIVE float kipple_knob_position(int index) {
+	const DesktopKnob *knob = desktop_get_knob(index);
+	if (knob == nullptr)
+		return 0.0f;
+	return desktop_get_analog(knob->pin) / 1023.0f;
+}
 // value: 0..1
 EMSCRIPTEN_KEEPALIVE void kipple_knob(int index, float value) {
 	desktop_set_knob(index, value);
@@ -113,6 +120,23 @@ EMSCRIPTEN_KEEPALIVE const char *kipple_action_label(int index) {
 }
 EMSCRIPTEN_KEEPALIVE void kipple_action(int index) {
 	desktop_run_action(index);
+}
+
+// The example's patch file, for the page's Save / Download / Upload (see desktop_set_patch()).
+// The path is where the file is in the browser's in-memory file system.
+#include "desktop_sd.h"
+EMSCRIPTEN_KEEPALIVE const char *kipple_patch_file() {
+	static char full_path[160];
+	if (desktop_patch_path()[0] == '\0')
+		return "";
+	snprintf(full_path, sizeof(full_path), "%s%s", desktop_sd_root(), desktop_patch_path());
+	return full_path;
+}
+EMSCRIPTEN_KEEPALIVE int kipple_patch_save() {
+	return desktop_patch_save();
+}
+EMSCRIPTEN_KEEPALIVE int kipple_patch_load() {
+	return desktop_patch_load();
 }
 
 // The screen as 16-bit RGB565 pixels, or null if this example has none.

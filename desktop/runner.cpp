@@ -14,6 +14,7 @@
 //   pot=N      set the pot to N (0..1023)
 //   kN=V       set knob N (from 1, as the page numbers them) to V (0..1023)
 //   xN         run the example's action N (from 1): Pause, Restart, Panic...
+//   save/load  save or load the example's patch (in ./sd_card)
 //
 // e.g.  runner 5 "f f b f a"
 
@@ -121,6 +122,10 @@ static bool do_action(const std::string &action) {
 		desktop_set_analog(PIN_POT, atoi(action.c_str() + 4));
 		return true;
 	}
+	if (action == "save")
+		return desktop_patch_save();
+	if (action == "load")
+		return desktop_patch_load();
 	if (action[0] == 'x' && action.size() > 1) {
 		const int index = atoi(action.c_str() + 1) - 1;
 		desktop_run_action(index);

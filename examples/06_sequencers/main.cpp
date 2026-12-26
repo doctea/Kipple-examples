@@ -1,8 +1,9 @@
 // 06 sequencers: a tour of seqlib, with its own menu pages for everything.
-// Libraries: midihelpers, seqlib, parameters, mymenu (+ foundling)
+// Libraries: midihelpers, seqlib, parameters, mymenu, saveloadlib (+ foundling, uClock)
 // Build flags: -DUSE_UCLOCK -DENABLE_SHUFFLE -DENABLE_SCALES -DENABLE_TIME_SIGNATURE
 //              -DENABLE_ARRANGER -DNUM_SONG_SECTIONS=1 -DNUM_GLOBAL_DENSITY_GROUPS=5
-//              -DENABLE_EUCLIDIAN -DENABLE_PARAMETERS -DENABLE_CV_INPUT (and the screen flags)
+//              -DENABLE_EUCLIDIAN -DENABLE_PARAMETERS -DENABLE_CV_INPUT -DENABLE_STORAGE
+//              (and ENABLE_SD on the desktop or ENABLE_LITTLEFS on the Pico; and the screen flags)
 //
 // - Euclidean patterns for a drum kit, a bass line and a chord output, with seqlib's pattern
 //   pages: the circle, the grid, locks and mutation settings.
@@ -18,6 +19,8 @@
 //   machine. A few are connected below so you can hear them; every parameter has three
 //   modulation slots in its menu page for more. A new slot starts at 0%: turn its amount up.
 // - The loop marker along the top, showing where in the phrase you are.
+// - Save and load (saveloadlib): the Storage page, or the page's buttons in the browser. The
+//   patch holds the patterns, outputs, harmony, arrangement, modulation and the knobs.
 // - In the desktop and browser builds, two banks of knobs (each a modulation source): Rhythm
 //   (densities, swing, mutation) and Harmony (key, scale, walk and the chord), to show off the
 //   scale-aware quantising. On the Pico, the pot takes their place.
@@ -46,6 +49,11 @@
 #include "mymenu/menu_bpm.h"           // midihelpers: LoopMarkerPanel
 #include "mymenu/menu_arranger.h"       // midihelpers: the Arrange pages
 #include "menuitems_lambda.h"
+#include "saveloadlib.h"
+#include "saveload_settings.h"
+#if defined(ENABLE_LITTLEFS)
+	#include <LittleFS.h>
+#endif
 
 ExampleMidiOut midi_out;   // not "midi": that is the MIDI library's namespace
 ParameterManager *parameter_manager = new ParameterManager();   // seqlib and parameters use this global
@@ -61,8 +69,20 @@ const int8_t SWING[16] = { 0, 8, 0, 8, 0, 8, 0, 8, 0, 8, 0, 8, 0, 8, 0, 8 };
 // Arrange pages edit them (and the chord type).
 const int8_t PROGRESSION[8][2] = { {1, 2}, {5, 2}, {6, 1}, {4, 1}, {6, 1}, {4, 1}, {2, 1}, {5, 2} };
 
-// The arps get a density group of their own, after the four the drums and bass use.
-const int8_t ARP_DENSITY_GROUP = 4;
+// Which density group each output's pattern is in. The sequencer would otherwise split the
+// outputs into equal runs in list order, which mixes cymbals, bass and arps together.
+struct DensityGroupMapping {
+	const char *label;
+	int8_t group;
+};
+const DensityGroupMapping DENSITY_GROUPS[] = {
+	{ "Kick", 0 }, { "Stick", 0 }, { "Clap", 0 }, { "Snare", 0 },
+	{ "HiTom", 1 }, { "LoTom", 1 }, { "Tamb", 1 }, { "Vibra", 1 },
+	{ "PHH", 2 }, { "OHH", 2 }, { "CHH", 2 }, { "Cymbal 1", 2 }, { "Cymbal 2", 2 },
+	{ "Splash", 2 }, { "Ride Bell", 2 }, { "Ride Cymbal", 2 },
+	{ "Bass", 3 }, { "Melody", 3 }, { "Chords", 3 },
+	{ "FlexiArp 1", 4 }, { "FlexiArp 2", 4 }, { "FlexiArp 3", 4 }, { "FlexiArp 4", 4 },
+};
 
 void setup_arranger() {
 	arranger = new Arranger();
@@ -182,9 +202,9 @@ void connect(const char *parameter_name, const char *input_name, float amount) {
 		const char *parameter;
 	};
 	const KnobMapping KNOBS[] = {
-		{ "Drums",      "Rhythm",  "Global density 0" },    // kick, stick, clap, snare, crash
-		{ "Toms",       "Rhythm",  "Global density 1" },    // toms, tambourine, pedal and open hats
-		{ "Hats",       "Rhythm",  "Global density 2" },    // closed hat and cymbals
+		{ "Drums",      "Rhythm",  "Global density 0" },    // the density groups are set in DENSITY_GROUPS
+		{ "Toms+perc",  "Rhythm",  "Global density 1" },
+		{ "Hats+cym",   "Rhythm",  "Global density 2" },
 		{ "Bass+chords","Rhythm",  "Global density 3" },
 		{ "Swing",      "Rhythm",  "Shuffle amount 0" },
 		{ "Arps",       "Rhythm",  "Global density 4" },
@@ -200,6 +220,7 @@ void connect(const char *parameter_name, const char *input_name, float amount) {
 	const unsigned NUM_KNOBS = sizeof(KNOBS) / sizeof(KNOBS[0]);
 	const uint8_t KNOB_PIN_BASE = 40;    // pins nothing else uses
 	BaseParameterInput *knob_inputs[NUM_KNOBS];
+	FloatParameter *knob_parameters[NUM_KNOBS];
 
 	// Before the menus, so the knobs get input pages like the other sources.
 	void setup_knob_inputs() {
@@ -213,10 +234,23 @@ void connect(const char *parameter_name, const char *input_name, float amount) {
 		}
 	}
 
+	// The Harmony knobs want the Conductor's parameters: the Chords output has its own "Chord Type"
+	// and "Chord Inversion", which the arranged chords don't use, and a search by name finds those first.
+	FloatParameter *find_knob_parameter(const KnobMapping &knob) {
+		if (strcmp(knob.bank, "Harmony") != 0)
+			return parameter_manager->getParameterForName(knob.parameter);
+		for (FloatParameter *parameter : *conductor->get_parameters()) {
+			if (strcmp(parameter->label, knob.parameter) == 0)
+				return parameter;
+		}
+		return nullptr;
+	}
+
 	// After the menus: some parameters (the Turing machine's) only exist once those are built.
 	void connect_knobs() {
 		for (unsigned i = 0 ; i < NUM_KNOBS ; i++) {
-			FloatParameter *parameter = parameter_manager->getParameterForName(KNOBS[i].parameter);
+			FloatParameter *parameter = find_knob_parameter(KNOBS[i]);
+			knob_parameters[i] = parameter;
 			if (parameter == nullptr) {
 				Serial_printf("connect_knobs(): no parameter '%s'\n", KNOBS[i].parameter);
 				continue;
@@ -226,7 +260,81 @@ void connect(const char *parameter_name, const char *input_name, float amount) {
 			parameter->connect_input(knob_inputs[i], 1.0f);
 		}
 	}
+
+	// The knob alone sets each of these parameters, from a base of 0. A patch saves some of them
+	// (the Conductor's key and chord) as the modulated value, so put the bases back after a load,
+	// or the knob's share would be added twice.
+	void reset_knob_parameter_bases() {
+		for (unsigned i = 0 ; i < NUM_KNOBS ; i++) {
+			if (knob_parameters[i] != nullptr)
+				knob_parameters[i]->updateValueFromNormal(0.0f);
+		}
+	}
+
+	// The knobs' positions, so a loaded patch turns them back to where they were.
+	float get_knob_position(int index) {
+		const DesktopKnob *knob = desktop_get_knob(index);
+		if (knob == nullptr)
+			return 0.0f;
+		return desktop_get_analog(knob->pin) / 1023.0f;
+	}
 #endif
+
+// The patch: everything that registers its own settings, plus (desktop and browser) the knobs.
+const char *PATCH_FILE = "/patch_06.txt";
+
+class Patch : public SHStorage<5, 16> {    // children, settings
+	public:
+	Patch() {
+		set_path_segment("Patch");
+	}
+
+	void setup_saveable_settings() override {
+		ISaveableSettingHost::setup_saveable_settings();
+		register_child(sequencer);
+		register_child(output_processor);
+		register_child(conductor);
+		register_child(arranger);
+		register_child(parameter_manager);
+		#if defined(DESKTOP_SIM)
+			static char names[NUM_KNOBS][8];
+			for (unsigned i = 0 ; i < NUM_KNOBS ; i++) {
+				snprintf(names[i], sizeof(names[i]), "knob_%u", i);
+				register_setting(
+					new LSaveableSetting<float>(
+						names[i],
+						"Knobs",
+						nullptr,
+						[i](float v) { desktop_set_knob(i, v); },
+						[i]() -> float { return get_knob_position(i); }
+					)
+				);
+			}
+		#endif
+	}
+};
+Patch *patch = nullptr;
+
+bool save_patch() {
+	const bool ok = sl_save_to_file(patch, PATCH_FILE);
+	if (ok)
+		menu->set_last_message("Saved");
+	else
+		menu->set_last_message("Save failed");
+	return ok;
+}
+
+bool load_patch() {
+	const bool ok = sl_load_from_file_into(patch, PATCH_FILE);
+	#if defined(DESKTOP_SIM)
+		reset_knob_parameter_bases();
+	#endif
+	if (ok)
+		menu->set_last_message("Loaded");
+	else
+		menu->set_last_message("No saved patch");
+	return ok;
+}
 
 void setup() {
 	Serial.begin(115200);
@@ -260,8 +368,8 @@ void setup() {
 	set_starting_pattern(euclidian, "FlexiArp 2", 16, 5, 3, 4);
 	set_starting_pattern(euclidian, "FlexiArp 3", 16, 3, 9, 8);
 	// FlexiArp 4 starts silent; "Melody" is played by the Turing machine below
-	for (const char *label : { "FlexiArp 1", "FlexiArp 2", "FlexiArp 3", "FlexiArp 4" })
-		set_density_group(euclidian, label, ARP_DENSITY_GROUP);
+	for (const DensityGroupMapping &mapping : DENSITY_GROUPS)
+		set_density_group(euclidian, mapping.label, mapping.group);
 	euclidian->reset_patterns();
 	output_processor->setup_parameters();
 	multi->addSequencer(euclidian);
@@ -283,15 +391,18 @@ void setup() {
 		setup_knob_inputs();    // the page's knobs; connected to their parameters after the menus
 	#else
 		// A few connections to start with, so the modulation is audible straight away.
-		connect("Global density 0", "LFO 2bar", 0.4f);     // kick, stick, clap, snare and crash breathe
+		connect("Global density 0", "LFO 2bar", 0.4f);     // kick, stick, clap and snare breathe
 		connect("Global density 2", "Rand beat", 0.5f);    // hats and cymbals vary beat by beat
 		connect("Global density 4", "TM", 0.6f);           // the arps follow the Turing machine
-		connect("Global density 1", "Pot", 0.8f);          // toms and tambourine: on the pot
+		connect("Global density 1", "Pot", 0.8f);          // toms, tambourine and vibraslap: on the pot
 	#endif
 
 	setup_uclock(on_tick, uClock.PPQN_24);       // midihelpers' clock: calls on_tick() 24 times a beat
 	set_bpm(START_BPM);
 	set_global_restart_callback(restart);
+	#if defined(ENABLE_LITTLEFS)
+		LittleFS.begin();
+	#endif
 	#if defined(DESKTOP_SIM)
 		desktop_add_action("Pause / continue", pause_or_continue);
 		desktop_add_action("Restart on bar", queue_restart);
@@ -317,13 +428,23 @@ void setup() {
 		| Euclidian::COMBINE_PATTERN_MODULATION_WITH_PATTERN
 	);
 	output_processor->create_menu_items(true);   // outputs on one page: on/off and their settings
-	parameter_manager->addAllParameterInputMenuItems(menu, true);   // a page per modulation source
+	parameter_manager->addAllParameterInputMenuItems(menu, false);  // a page per group of modulation sources
 	parameter_manager->addAllParameterInputOverviews(menu);         // and overviews of each group
+	menu->add_page("Storage");
+	menu->add(new ActionConfirmItem("Save patch", []() { save_patch(); }));
+	menu->add(new ActionConfirmItem("Load patch", []() { load_patch(); }));
 	menu->setup_quickjump();     // QuickJump: hold Back to see recent pages and jump between them
 	menu->select_page(0);
 	menu->start();
 	#if defined(DESKTOP_SIM)
 		connect_knobs();
+	#endif
+
+	// The settings tree, once everything that saves settings exists (connect_knobs() included).
+	patch = new Patch();
+	sl_register_and_setup_root(patch);
+	#if defined(DESKTOP_SIM)
+		desktop_set_patch(PATCH_FILE, save_patch, load_patch);
 	#endif
 	// Read the inputs and apply the modulation now, so the first tick already has it (the
 	// knob readings take a few updates to settle from zero).

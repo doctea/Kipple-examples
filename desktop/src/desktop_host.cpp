@@ -89,6 +89,32 @@ void desktop_run_action(int index) {
 	actions[index].run();
 }
 
+static const char *patch_path = "";
+static bool (*patch_save)() = nullptr;
+static bool (*patch_load)() = nullptr;
+
+void desktop_set_patch(const char *path, bool (*save)(), bool (*load)()) {
+	patch_path = path;
+	patch_save = save;
+	patch_load = load;
+}
+
+const char *desktop_patch_path() {
+	return patch_path;
+}
+
+bool desktop_patch_save() {
+	if (patch_save == nullptr)
+		return false;
+	return patch_save();
+}
+
+bool desktop_patch_load() {
+	if (patch_load == nullptr)
+		return false;
+	return patch_load();
+}
+
 void desktop_set_knob(int index, float value) {
 	const DesktopKnob *knob = desktop_get_knob(index);
 	if (knob == nullptr)

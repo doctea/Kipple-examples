@@ -36,6 +36,13 @@ int desktop_action_count();
 const char *desktop_action_label(int index);
 void desktop_run_action(int index);
 
+// A patch file the host can offer to save, load, download and upload. path is on the example's
+// SD card (or LittleFS on hardware); save and load return whether they worked.
+void desktop_set_patch(const char *path, bool (*save)(), bool (*load)());
+const char *desktop_patch_path();       // "" if the example has no patch
+bool desktop_patch_save();
+bool desktop_patch_load();
+
 // Output. Each host defines these.
 // desktop_midi_send(): the runner ignores it; the browser plays it or sends it to a MIDI port.
 void desktop_midi_send(uint8_t status, uint8_t data1, uint8_t data2);
