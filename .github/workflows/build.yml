@@ -26,7 +26,7 @@ jobs:
   # https://doctea.github.io/kipple-examples/ (Settings > Pages > Deploy from a branch > gh-pages).
   publish:
     needs: web
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/web')
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
     runs-on: ubuntu-latest
     permissions:
       contents: write

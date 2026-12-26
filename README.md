@@ -7,6 +7,10 @@ They run on a Raspberry Pi Pico 2 as a USB MIDI device. They also build and run 
 computer with no hardware at all: MIDI is printed instead of sent, and the screen is saved as
 a picture.
 
+**Play with them in your browser: https://doctea.github.io/Kipple-examples/** — the same code,
+compiled to WebAssembly, with the screen, the buttons, knobs, a small synth (or Web MIDI out),
+and each example's source on the page.
+
 ## The examples
 
 | Example | What it does | foundling | midihelpers | seqlib | parameters | mymenu | saveloadlib |
@@ -16,7 +20,7 @@ a picture.
 | [03_modulated_drums](examples/03_modulated_drums/main.cpp) | The drums, with an LFO and a pot changing how busy they are | ✓ | ✓ | ✓ | ✓ | | |
 | [04_menu](examples/04_menu/main.cpp) | The chords, with a screen to change tempo, key and scale | ✓ | ✓ | | | ✓ | |
 | [05_everything](examples/05_everything/main.cpp) | Modulated drums with a menu, saving settings to flash | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| [06_sequencers](examples/06_sequencers/main.cpp) | A tour of seqlib: Euclidean patterns and their pages, a Turing machine, FlexiArps following the chords, shuffle, and a dozen modulation sources. Uses midihelpers' real clock (uClock) | ✓ | ✓ | ✓ | ✓ | ✓ | |
+| [06_sequencers](examples/06_sequencers/main.cpp) | A tour of seqlib: Euclidean patterns and their pages, a Turing machine, FlexiArps following an arranged chord progression, shuffle, a dozen modulation sources, knobs for density and harmony, held notes that follow key changes, and saving patches. Uses midihelpers' real clock (uClock) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
 What the libraries do:
 
@@ -63,8 +67,11 @@ The desktop build uses a small stand-in for the Arduino core in `desktop/shim`.
 
 ## Try them in a browser
 
-`web/build.sh` builds the same examples with Emscripten, and `web/serve.sh` serves a page that
-shows the screen, has the controls and plays the notes. See [web/README.md](web/README.md).
+The examples are at https://doctea.github.io/Kipple-examples/, built and published by CI from
+`main` and `develop`.
+
+To build the page yourself, `web/build.sh` builds the examples with Emscripten, and
+`web/serve.sh` serves it. See [web/README.md](web/README.md).
 
 ## Build them for a Pico 2
 
@@ -107,6 +114,8 @@ All the examples build and run on the desktop. **None has been tried on a Pico 2
 expect to fix small things on the first hardware build.
 
 The examples use the libraries' `develop` branches until their first tagged releases.
+
+Branches here: `main` is what's published and known to build; work happens on `develop`.
 
 ## How the examples are put together
 
