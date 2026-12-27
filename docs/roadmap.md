@@ -183,6 +183,20 @@ modules, then the bridge. Fixes for Emscripten could go upstream, as with uClock
 
 ---
 
+## Possibility: choosing the parts from a setup or config file
+
+Not started; the details are in [configurable-builds.md](configurable-builds.md). Someone builds
+a version with only the parts they want, without editing Penfield-sized setup code.
+
+- **Level 1, choose when building:** a short builder setup (or a YAML file turned into one).
+  Comes mostly free with the library moves in Part 2.
+- **Level 2, a config file read at start-up:** factories for each part, links by name, menus
+  built from the config. Changing it means a restart, which is near-instant in the browser and
+  on desktops.
+- **Level 3, changing parts while it plays:** a lifecycle for everything; probably never needed.
+
+---
+
 ## Not planned yet
 
 - A clickable APC40 on the page.
