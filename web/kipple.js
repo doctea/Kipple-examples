@@ -38,7 +38,7 @@ const EXAMPLES = {
 	},
 	'07_modulation': {
 		title: '07 modulation',
-		description: 'The parameters library on its own: a melody whose pitch, velocity, note length and density are moved by an LFO, a random source and two knobs. Each parameter has a page with its three slots: change the source, amount, mode, sample & hold or multiply there and hear what it does. Knob A thins the notes out; Knob B sets how much the LFO changes the note length.',
+		description: 'The parameters library on its own: a melody whose pitch, velocity, note length and density are moved by an LFO, a random source and two knobs. Each parameter has a page with its three slots: change the source, amount, mode, sample & hold or multiply there and hear what it does. Knob A thins the notes out; Knob B sets how much the LFO changes the note length. To learn a knob into a slot, select the slot\'s L, push, then turn the knob (and turn the slot\'s amount up).',
 		screen: true,
 	},
 };

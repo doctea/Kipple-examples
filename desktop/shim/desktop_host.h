@@ -28,6 +28,10 @@ void desktop_add_knob(const char *label, const char *bank, uint8_t pin, float in
 int desktop_knob_count();
 const DesktopKnob *desktop_get_knob(int index);
 void desktop_set_knob(int index, float value);    // 0..1
+// A knob turned by hand (the page, the runner), as opposed to set by the example (eg loading a
+// patch): sets it, then tells the example, eg for MIDI learn.
+void desktop_turn_knob(int index, float value);    // 0..1
+void desktop_set_knob_turned_callback(void (*callback)(int index));
 
 // Buttons the host can show for an example's actions (transport, panic...).
 #define DESKTOP_MAX_ACTIONS 8

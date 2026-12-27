@@ -263,6 +263,20 @@ void connect(const char *parameter_name, const char *input_name, float amount) {
 		}
 	}
 
+	// MIDI learn: open a slot's L, then turn a knob, and the knob becomes that slot's source.
+	void on_knob_turned(int index) {
+		const DesktopKnob *knob = desktop_get_knob(index);
+		if (knob == nullptr)
+			return;
+		const int i = knob->pin - KNOB_PIN_BASE;
+		if (
+			i < 0
+			|| i >= (int)NUM_KNOBS
+		)
+			return;
+		parameter_manager->propose_midi_learn(knob_inputs[i]);
+	}
+
 	// The knobs' positions, so a loaded patch turns them back to where they were.
 	float get_knob_position(int index) {
 		const DesktopKnob *knob = desktop_get_knob(index);
@@ -455,6 +469,7 @@ void setup() {
 	menu->start();
 	#if defined(DESKTOP_SIM)
 		connect_knobs();
+		desktop_set_knob_turned_callback(on_knob_turned);
 	#endif
 
 	// The settings tree, once everything that saves settings exists (connect_knobs() included).

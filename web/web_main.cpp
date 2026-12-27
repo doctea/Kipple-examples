@@ -109,7 +109,7 @@ EMSCRIPTEN_KEEPALIVE float kipple_knob_position(int index) {
 }
 // value: 0..1
 EMSCRIPTEN_KEEPALIVE void kipple_knob(int index, float value) {
-	desktop_set_knob(index, value);
+	desktop_turn_knob(index, value);
 }
 
 // The example's actions, as buttons (see desktop_add_action()).

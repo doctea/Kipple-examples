@@ -115,6 +115,18 @@ bool desktop_patch_load() {
 	return patch_load();
 }
 
+static void (*knob_turned_callback)(int index) = nullptr;
+
+void desktop_set_knob_turned_callback(void (*callback)(int index)) {
+	knob_turned_callback = callback;
+}
+
+void desktop_turn_knob(int index, float value) {
+	desktop_set_knob(index, value);
+	if (knob_turned_callback != nullptr)
+		knob_turned_callback(index);
+}
+
 void desktop_set_knob(int index, float value) {
 	const DesktopKnob *knob = desktop_get_knob(index);
 	if (knob == nullptr)

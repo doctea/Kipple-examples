@@ -134,7 +134,7 @@ static bool do_action(const std::string &action) {
 	const size_t equals = action.find('=');
 	if (action[0] == 'k' && equals != std::string::npos) {
 		const int knob = atoi(action.c_str() + 1) - 1;
-		desktop_set_knob(knob, atoi(action.c_str() + equals + 1) / 1023.0f);
+		desktop_turn_knob(knob, atoi(action.c_str() + equals + 1) / 1023.0f);
 		return knob >= 0 && knob < desktop_knob_count();
 	}
 	return false;
