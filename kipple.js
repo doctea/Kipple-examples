@@ -378,10 +378,23 @@ document.addEventListener('keydown', (event) => {
 		held_keys.add(event.key);
 		press(KEY_BUTTONS[event.key], true);
 	}
+	else if (!event.repeat && run_action_for_key(event.key)) {
+		// done
+	}
 	else
 		return;
 	event.preventDefault();
 });
+
+function run_action_for_key(key) {
+	for (const [label, action_key] of Object.entries(ACTION_KEYS)) {
+		if (action_key === key && action_index_by_label.has(label)) {
+			kipple._kipple_action(action_index_by_label.get(label));
+			return true;
+		}
+	}
+	return false;
+}
 
 document.addEventListener('keyup', (event) => {
 	if (!held_keys.delete(event.key))
@@ -609,16 +622,31 @@ function build_knobs() {
 	window.addEventListener('resize', update_drawer_space);
 }
 
+// keys for actions, by the label the example gives them
+const ACTION_KEYS = { 'Tap tempo': 't' };
+const action_index_by_label = new Map();
+
 function build_transport() {
 	if (!kipple._kipple_action_count)
 		return;
 	const count = kipple._kipple_action_count();
 	for (let i = 0; i < count; i++) {
+		const label = kipple.UTF8ToString(kipple._kipple_action_label(i));
 		const button = document.createElement('button');
-		button.textContent = kipple.UTF8ToString(kipple._kipple_action_label(i));
-		button.addEventListener('pointerdown', (event) => event.preventDefault());    // no focus
-		button.addEventListener('click', () => kipple._kipple_action(i));
+		button.textContent = label;
+		if (label in ACTION_KEYS)
+			button.title = 'Key: ' + ACTION_KEYS[label];
+		// on press, not release, so a tap lands when the finger does
+		button.addEventListener('pointerdown', (event) => {
+			event.preventDefault();      // no focus
+			kipple._kipple_action(i);
+		});
+		button.addEventListener('click', (event) => {
+			if (event.detail === 0)      // from the keyboard (Enter or Space)
+				kipple._kipple_action(i);
+		});
 		$('transport').append(button);
+		action_index_by_label.set(label, i);
 	}
 	$('transport').hidden = count === 0;
 }

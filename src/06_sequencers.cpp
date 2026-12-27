@@ -48,6 +48,8 @@
 #include "parameter_inputs/VirtualParameterInput.h"
 #include "parameter_inputs/BarLockParameterInputs.h"
 #include "mymenu/menu_bpm.h"           // midihelpers: LoopMarkerPanel
+#include "mymenu/menu_taptempo.h"      // midihelpers: TapTempoControl
+#include "taptempo.h"
 #include "mymenu/menu_arranger.h"       // midihelpers: the Arrange pages
 #include "menuitems_lambda.h"
 #include "saveloadlib.h"
@@ -305,6 +307,22 @@ class Patch : public SHStorage<5, 16> {    // children, settings
 };
 Patch *patch = nullptr;
 
+// ─── tap tempo ──────────────────────────────────────────────────────────────
+// Each tap sets the tempo from the average gap between taps so far, and lines the beat up with the
+// tap (as Penfield does). The tracker starts again after a 3 second pause.
+
+TapTempoTracker *tapper = nullptr;
+
+void on_tap(uint32_t observed_at_us, float estimated_bpm) {
+	if (estimated_bpm > 0.0f)
+		set_bpm(estimated_bpm);      // ignores tempos it can't play
+	uClock.syncInternalClockToBeat(observed_at_us);
+}
+
+void tap_tempo() {
+	tapper->clock_tempo_tap();
+}
+
 bool save_patch() {
 	const bool ok = sl_save_to_file(patch, PATCH_FILE);
 	if (ok)
@@ -396,6 +414,8 @@ void setup() {
 	setup_uclock(on_tick, uClock.PPQN_24);       // midihelpers' clock: calls on_tick() 24 times a beat
 	set_bpm(START_BPM);
 	set_global_restart_callback(restart);
+	tapper = new TapTempoTracker(DEFAULT_CLOCK_TEMPO_HISTORY_MAX, false);    // on_tap() sets the tempo
+	tapper->set_tap_observation_callback(on_tap);
 	#if defined(ENABLE_LITTLEFS)
 		LittleFS.begin();
 	#endif
@@ -403,6 +423,7 @@ void setup() {
 		desktop_add_action("Pause / continue", pause_or_continue);
 		desktop_add_action("Restart on bar", queue_restart);
 		desktop_add_action("Panic", panic);
+		desktop_add_action("Tap tempo", tap_tempo);
 	#endif
 
 	// after setup_uclock(): uClock only accepts a template once it knows how long a step is
@@ -412,6 +433,7 @@ void setup() {
 	example_screen_begin();
 	menu->add_pinned(new LoopMarkerPanel(LOOP_LENGTH_TICKS, PPQN));    // where in the phrase we are
 	conductor->make_menu_items(menu);
+	menu->add(new TapTempoControl("Tap tempo", tapper));     // open it, then tap Select
 	arranger_make_menu_items(menu, false, true);  // the Arrange pages: chords, playback, jump
 	setup_menu_shuffle();                        // seqlib's shuffle page: template and amount
 	// Combined pages suit a 240x320 screen (the same choices as the Megalidian): the locks on the
@@ -479,6 +501,7 @@ void on_tick(uint32_t tick) {
 void loop() {
 	midi_out.poll();
 	example_uclock_run();
+	tapper->clock_tempo_update();                // stops tracking after a pause
 	sequencer->on_loop(ticks);                   // applies pattern changes outside the clock
 	parameter_manager->throttled_update_cv_input__all();
 	example_screen_update();
