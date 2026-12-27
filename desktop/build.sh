@@ -4,7 +4,8 @@
 #   desktop/build.sh                 build and run all of them
 #   desktop/build.sh 02_drums        just one (or several)
 #   RUN_SECONDS=10 desktop/build.sh  run for longer
-#   INPUT="f f b" desktop/build.sh 04_menu   turn the encoder and press buttons (see runner.cpp)
+#   INPUT="f f b" desktop/build.sh 04_menu   turn the encoder and press buttons (the actions are
+#                                            in kipple-replicant's README)
 #
 # Needs g++ (C++17) and git. Works on Linux, macOS and WSL.
 #
@@ -30,7 +31,7 @@ build_one() {
 
 	echo "== building $name"
 	# shellcheck disable=SC2046
-	g++ "${common_flags[@]}" $(example_flags "$name") "${includes[@]}" "${sources[@]}" "$root/desktop/runner.cpp" -o "$exe"
+	g++ "${common_flags[@]}" $(example_flags "$name") "${includes[@]}" "${sources[@]}" -o "$exe"
 
 	echo "== running $name for ${run_seconds}s"
 	local run_dir="$out/$name.run"

@@ -1,8 +1,8 @@
 // Screen, encoder and buttons for the examples that use mymenu.
 //
 // Pico 2: an ST7789 driven by TFT_eSPI (TFT_BODMER); pins and panel size come from the build
-// flags in platformio.ini. Desktop: the ILI9341_t3n stand-in from desktop/shim, which keeps a
-// framebuffer that desktop/run.sh saves as a PNG.
+// flags in platformio.ini. Desktop: kipple-replicant's ILI9341_t3n stand-in, which keeps a
+// framebuffer that desktop/build.sh saves as a PNG.
 
 #pragma once
 

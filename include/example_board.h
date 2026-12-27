@@ -13,7 +13,7 @@
 
 #if defined(DESKTOP_SIM)
 	#include <cstdio>
-	#include "desktop_host.h"    // desktop_midi_send(): the runner ignores it, the browser plays it
+	#include "desktop_host.h"    // desktop_midi_send(): the desktop program ignores it, the browser plays it
 #elif defined(ARDUINO_ARCH_RP2040) || defined(ARDUINO_ARCH_RP2350)
 	#include "midi_usb/midi_usb_rp2040.h"   // midihelpers: USBMIDI over TinyUSB, setup_usb(), setup_midi()
 	#include "midi_usb/midi_ring_buffer.h"  // midihelpers: a queue that's safe to fill from the clock interrupt
@@ -29,7 +29,7 @@
 
 // ─── Free memory ─────────────────────────────────────────────────────────────
 // Several libraries (mymenu, parameters, seqlib) print free memory and expect the project to
-// provide these. (The desktop build has its own in desktop/src.)
+// provide these. (The desktop build has its own in desktop/kipple_globals.cpp.)
 #if !defined(DESKTOP_SIM)
 	#if defined(ARDUINO_ARCH_RP2040) || defined(ARDUINO_ARCH_RP2350)
 		int freeRam() { return rp2040.getFreeHeap(); }

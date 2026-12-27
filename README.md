@@ -62,9 +62,11 @@ holds them: `KIPPLE_LIBS=~/Arduino/my_libraries desktop/build.sh`.
 
 To drive the menus, pass a list of actions: `INPUT="b b f f a" desktop/build.sh 04_menu` turns
 and presses, with the remote viewer's letters (`f`/`d` turn, `b` push, `a` Back, `n` Select,
-and `pot=512`), and saves the screen after each one as `step_01.png` and so on.
+and `pot=512`; `kN=V` turns knob N, `xN` runs action N), and saves the screen after each one as
+`step_01.png` and so on.
 
-The desktop build uses a small stand-in for the Arduino core in `desktop/shim`.
+The desktop and browser builds use [kipple-replicant](https://github.com/doctea/kipple-replicant),
+a stand-in for the Arduino core and the hardware.
 
 ## Try them in a browser
 
@@ -138,6 +140,4 @@ which runs uClock (needed for shuffle) and can follow MIDI or CV clock.
 
 MIT, see [LICENSE](LICENSE). The examples are meant to be copied into your own projects.
 
-The libraries have their own licences (Mozilla Public License 2.0). The desktop stand-in in
-`desktop/` comes from Penfield's desktop sim, by the same author. The 5×7 font in
-`desktop/src/desktop_glcdfont.cpp` is Adafruit's, under its original licence.
+The libraries have their own licences (Mozilla Public License 2.0), kipple-replicant included.

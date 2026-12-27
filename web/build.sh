@@ -28,6 +28,7 @@ web_flags=(
 	-sALLOW_MEMORY_GROWTH=1
 	-sEXPORTED_RUNTIME_METHODS=HEAPU16,UTF8ToString,FS
 	-sENVIRONMENT=web
+	-DKIPPLE_REPLICANT_NO_MAIN    # web/web_main.cpp is the main
 )
 
 # the desktop flags, minus debug info (it makes the download much bigger)

@@ -33,9 +33,12 @@ fetch "$deps" uClock https://github.com/doctea/uClock "${UCLOCK_BRANCH:-feat/sof
 for lib in foundling midihelpers seqlib parameters mymenu saveloadlib; do
 	fetch "$libs" "$lib" "https://github.com/doctea/$lib" "$kipple_branch"
 done
+# the stand-in for the Arduino core and the hardware
+fetch "$libs" kipple-replicant https://github.com/doctea/kipple-replicant "${REPLICANT_BRANCH:-main}"
+replicant="$libs/kipple-replicant"
 
 includes=(
-	-I"$root/desktop/shim"
+	-I"$replicant/include"
 	-I"$root/include"
 	-I"$deps/LinkedList"
 	-I"$deps/Functional-Vlpp/src"
@@ -95,15 +98,16 @@ skip_source() {
 	return 1
 }
 
-# example_sources <example>: the example, the desktop stand-in and the library sources it needs.
-# The caller adds its own host file (desktop/runner.cpp or web/web_main.cpp).
+# example_sources <example>: the example, the stand-in (kipple-replicant) and the library sources
+# it needs. The desktop build uses kipple-replicant's main(); the browser adds web/web_main.cpp.
 example_sources() {
 	local name="$1"
 	echo "$root/examples/$name/main.cpp"
 	local file
-	for file in "$root"/desktop/src/*.cpp; do
+	for file in "$replicant"/src/*.cpp; do
 		echo "$file"
 	done
+	echo "$root/desktop/kipple_globals.cpp"
 	echo "$deps/Bounce2/src/Bounce2.cpp"
 	local lib
 	for lib in $(example_libs "$name"); do

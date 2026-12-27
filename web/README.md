@@ -51,7 +51,7 @@ ahead of real time, and each note is scheduled for exactly when it's due.
   milliseconds per animation frame, and has small functions the page calls to turn the encoder,
   press buttons and read the screen.
 - `kipple.js` is the page: drawing, controls, the synth and Web MIDI.
-- The Arduino stand-in is the same one the desktop build uses (`desktop/shim`).
+- The Arduino stand-in is the same one the desktop build uses: [kipple-replicant](https://github.com/doctea/kipple-replicant).
 
 ## Status
 
