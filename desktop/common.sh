@@ -70,7 +70,7 @@ example_libs() {
 		03_modulated_drums) echo "foundling midihelpers seqlib parameters" ;;
 		04_menu)            echo "foundling midihelpers mymenu" ;;
 		05_everything)      echo "foundling midihelpers seqlib parameters mymenu saveloadlib" ;;
-		06_sequencers)      echo "uClock foundling midihelpers seqlib parameters mymenu saveloadlib" ;;
+		06_sequencers)      echo "foundling midihelpers seqlib parameters mymenu saveloadlib uClock" ;;
 		07_modulation)      echo "foundling midihelpers parameters mymenu" ;;
 		*)                  echo "unknown example: $1" >&2; exit 1 ;;
 	esac
@@ -107,8 +107,8 @@ example_sources() {
 	echo "$deps/Bounce2/src/Bounce2.cpp"
 	local lib
 	for lib in $(example_libs "$name"); do
-		# uClock comes first: seqlib's shuffle registers with it while the program starts, so
-		# uClock's own start-up must already have run (C++ runs these in link order)
+		# 06 lists uClock last on purpose: seqlib's shuffle is set up while the program starts,
+		# maybe before uClock is, and has to cope (C++ constructs globals in link order)
 		if [ "$lib" = uClock ]; then
 			echo "$deps/uClock/src/uClock.cpp"
 			continue
