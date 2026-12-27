@@ -120,6 +120,19 @@ void setup_inputs() {
 	#endif
 }
 
+#if defined(DESKTOP_SIM)
+	// MIDI learn: open a slot's L on a parameter's page, then turn a knob: it becomes that slot's source
+	void on_knob_turned(int index) {
+		const DesktopKnob *knob = desktop_get_knob(index);
+		if (knob == nullptr)
+			return;
+		if (knob->pin == PIN_POT)
+			parameter_manager->propose_midi_learn(knob_a);
+		else if (knob->pin == PIN_KNOB_B)
+			parameter_manager->propose_midi_learn(knob_b);
+	}
+#endif
+
 // ─── connecting them ────────────────────────────────────────────────────────
 // Each parameter has three slots. A slot has a source, an amount, and a mode:
 //   U+   (MOD_SLOT_UNI_RAW)       the source only ever adds: 0 to +amount
@@ -201,6 +214,9 @@ void setup() {
 	setup_inputs();
 	connect_inputs();
 	setup_menu();
+	#if defined(DESKTOP_SIM)
+		desktop_set_knob_turned_callback(on_knob_turned);
+	#endif
 
 	// let the knobs and LFO settle before the first note
 	for (int i = 0 ; i < 20 ; i++)
