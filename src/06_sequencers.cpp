@@ -377,6 +377,9 @@ void setup() {
 	setup_modulation_sources();
 	parameter_manager->addParameters(conductor->get_parameters());   // the Harmony page's parameters (walk, root, mode, chord)
 	parameter_manager->addInput(tm_pattern);     // the Turing machine is also a modulation source
+	// how much of the swing template plays (-1..1). Before getParameters(): its parameter, and so
+	// the Swing knob, start from this.
+	shuffle_pattern_wrapper[0]->set_amount(0.75f);
 	parameter_manager->addParameters(shuffle_pattern_wrapper.getParameters());
 	sequencer->getParameters();
 
@@ -404,7 +407,6 @@ void setup() {
 
 	// after setup_uclock(): uClock only accepts a template once it knows how long a step is
 	shuffle_pattern_wrapper[0]->set_steps(SWING, 16);
-	shuffle_pattern_wrapper[0]->set_amount(0.75f);   // 0..1 of the template; the Shuffle page changes it
 
 	// Menu: the pages each part makes for itself (the conductor's starts with position and BPM).
 	example_screen_begin();
