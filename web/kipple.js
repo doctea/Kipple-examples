@@ -206,7 +206,8 @@ function update_drive() {
 	if (!audio)
 		return;
 	drive.curve = drive_curve(synth.drive);
-	mix.gain.value = 0.9 - synth.drive * 0.35;     // more drive, less level in, so it stays even
+	// keep busy passages under 1 going in: past that the drive's curve is a hard edge
+	mix.gain.value = 0.45 - synth.drive * 0.12;
 }
 
 function update_delay() {
@@ -359,7 +360,7 @@ function acid_cutoff_hz() {
 function acid_note_on(channel, note, velocity, when) {
 	const accent = velocity >= 100;
 	const frequency = midi_to_hz(note);
-	const level = 0.16 * (0.6 + 0.4 * velocity / 127) * (accent ? 1 + synth.accent * 0.6 : 1);
+	const level = 0.28 * (0.6 + 0.4 * velocity / 127) * (accent ? 1 + synth.accent * 0.6 : 1);
 	const previous = acid_voices.get(channel);
 
 	// a slide: this note starts as the last one stops, so carry on from it
