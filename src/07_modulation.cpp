@@ -1,14 +1,15 @@
 // 07 modulation: the parameters library on its own.
 // Libraries: parameters, midihelpers, mymenu (+ foundling)
 //
-// A melody, one note per step, from four plain variables: pitch, velocity, gate (note length) and
-// density (the chance a step plays). Each variable is wrapped in a parameter, and modulation
+// An acid line, one note per step, from four plain variables: pitch, velocity, gate (note length)
+// and density (the chance a step plays). Each variable is wrapped in a parameter, and modulation
 // sources move them. The default connections each show one thing:
 //
 //   Pitch     the LFO, both ways from the middle (B+-), plus a random value held for a beat
-//             (sample & hold), so the melody wanders up and down in steps
-//   Velocity  a new random value every step, both ways from the base: accents
-//   Gate      the LFO, multiplied by Knob B: the knob sets how far the LFO moves the length
+//             (sample & hold), so the line wanders up and down in steps
+//   Velocity  a new random value every step, both ways from the base: accents (100 and up)
+//   Gate      the LFO, multiplied by Knob B: the knob sets how far the LFO moves the length. A
+//             note that lasts the whole step runs into the next, which a 303 plays as a slide
 //   Density   Knob A, across the whole range: turn it down to thin the notes out
 //
 // The menu has a page per parameter, with its three modulation slots (source, amount, mode,
@@ -33,14 +34,15 @@ ExampleMidiOut midi_out;
 ParameterManager *parameter_manager = new ParameterManager();
 
 const uint8_t CHANNEL = 1;
-const int8_t LOWEST_NOTE = 48;     // C3
+const int8_t LOWEST_NOTE = 36;     // C2
+const scale_index_t SCALE_PHRYGIAN = 2;     // minor with a flat second, in midihelpers' list of scales
 
-uint8_t bpm = 110;
+uint8_t bpm = 124;
 
 // The four variables the parameters change. The melody code below only ever reads these.
-int8_t pitch = 12;          // semitones above C3, 0 to 24; quantised to C major when played
+int8_t pitch = 12;          // semitones above C2, 0 to 24; quantised to C Phrygian when played
 uint8_t velocity = 90;      // 1 to 127
-float gate = 0.5f;          // note length, as a fraction of a step
+float gate = 0.8f;          // note length, as a fraction of a step (1: into the next note, a slide)
 float density = 0.75f;      // chance of a note on each step, 0 to 1
 
 FloatParameter *pitch_parameter = nullptr;
@@ -196,7 +198,7 @@ void on_step() {
 	stop_note();
 	if (random(1000) >= density * 1000.0f)
 		return;
-	playing_note = quantise_pitch_to_scale(LOWEST_NOTE + pitch, 0, SCALE_MAJOR);   // C major
+	playing_note = quantise_pitch_to_scale(LOWEST_NOTE + pitch, SCALE_ROOT_C, SCALE_PHRYGIAN);
 	midi_out.sendNoteOn(playing_note, velocity, CHANNEL);
 
 	uint32_t length = (uint32_t)(gate * TICKS_PER_STEP + 0.5f);

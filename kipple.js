@@ -5,8 +5,8 @@
 const EXAMPLES = {
 	'01_chords': {
 		title: '01 chords',
+		voices: { 1: 'pad', 2: 'acid' },
 		description: 'A chord progression, I–V–vi–IV in C major, with the bass note on its own channel. midihelpers builds the chords and picks the inversions.',
-		bass_channel: 2,
 	},
 	'02_drums': {
 		title: '02 drums',
@@ -20,9 +20,9 @@ const EXAMPLES = {
 	},
 	'04_menu': {
 		title: '04 menu',
+		voices: { 1: 'pad', 2: 'acid' },
 		description: 'The chords, with a mymenu screen to change tempo, key and scale. Push to edit a control, turn to change it, Back to finish.',
 		screen: true,
-		bass_channel: 2,
 	},
 	'05_everything': {
 		title: '05 everything',
@@ -32,13 +32,14 @@ const EXAMPLES = {
 	},
 	'06_sequencers': {
 		title: '06 sequencers',
-		description: 'All of seqlib, with knobs. Rhythm knobs set the drum densities, swing, the arps and mutation; Harmony knobs move the key, scale and chords, and everything follows. The Arrange pages edit the progression. Turn from the page title to look through the pages.',
+		voices: { 1: 'lead', 2: 'pad', 3: 'acid', 5: 'pluck' },
+		description: 'All of seqlib, with knobs, in A minor with an acid bass. Rhythm knobs set the drum densities, swing, the arps and mutation; Harmony knobs move the key, scale and chords, and everything follows. Synth knobs tweak the acid voice: cutoff, resonance and env mod are the fun ones. The Arrange pages edit the progression. Turn from the page title to look through the pages.',
 		screen: true,
-		bass_channel: 3,
 	},
 	'07_modulation': {
 		title: '07 modulation',
-		description: 'The parameters library on its own: a melody whose pitch, velocity, note length and density are moved by an LFO, a random source and two knobs. Each parameter has a page with its three slots: change the source, amount, mode, sample & hold or multiply there and hear what it does. Knob A thins the notes out; Knob B sets how much the LFO changes the note length. To learn a knob into a slot, select the slot\'s L, push, then turn the knob (and turn the slot\'s amount up).',
+		voices: { 1: 'acid' },
+		description: 'The parameters library on its own, playing an acid line: its pitch, velocity (accents), note length (slides, when a note runs into the next) and density are moved by an LFO, a random source and two knobs. Each parameter has a page with its three slots: change the source, amount, mode, sample & hold or multiply there and hear what it does. Knob A thins the notes out; Knob B sets how much the LFO changes the note length. The Synth knobs shape the sound. To learn a knob into a slot, select the slot\'s L, push, then turn the knob (and turn the slot\'s amount up).',
 		screen: true,
 	},
 };
@@ -109,110 +110,414 @@ function log_note(channel, note, velocity) {
 setInterval(() => { $('log').textContent = log_lines.join('\n'); }, 100);
 
 // ─── built-in synth ──────────────────────────────────────────────────────────
+// Each MIDI channel gets a voice by its role (each example's `voices`, channels counted from 1):
+//   acid   a 303-ish bass: a sawtooth through a resonant filter that each note sweeps. Accents
+//          (velocity 100 and up) sweep harder and play louder; a note that starts just as the last
+//          one ends slides to it instead of starting again.
+//   pad    chords: two detuned saws, soft attack
+//   pluck  arps: a short filtered square, with some delay
+//   lead   melodies: a filtered saw, with some delay
+// Channel 10 is drums, roughly a 909 with 808-ish metal for the hats and cymbals.
+// The Synth knobs set the acid voice, the drive and the delay.
+
+const SYNTH_DEFAULTS = {
+	cutoff: 0.22,      // where the acid filter rests
+	resonance: 0.72,
+	env_mod: 0.62,     // how far each note opens it
+	decay: 0.35,       // how fast it closes
+	accent: 0.6,
+	drive: 0.45,
+	delay: 0.3,
+};
+const SYNTH_KEY = 'kipple-synth';
+const synth = Object.assign({}, SYNTH_DEFAULTS);
+try {
+	Object.assign(synth, JSON.parse(localStorage.getItem(SYNTH_KEY) || '{}'));
+} catch (error) {
+	// no storage: the defaults
+}
+
+const DELAY_SECONDS = 0.36;     // a dotted eighth at 125 BPM
 
 let audio = null;
-let master = null;         // everything goes through a compressor, so busy passages don't clip
+let mix = null;            // every voice goes here, then drive, then a compressor
+let drive = null;
+let delay_send = null;     // voices send some of themselves here for the delay
+let delay_feedback = null;
 let noise = null;
-const voices = new Map();    // "channel:note" -> { osc, gain }
+const voices = new Map();        // "channel:note" -> { release(when) }: pads, plucks, leads
+const acid_voices = new Map();   // channel -> the one acid voice on it
+
+function midi_to_hz(note) {
+	return 440 * Math.pow(2, (note - 69) / 12);
+}
+
+function voice_role(channel) {
+	if (channel === DRUM_CHANNEL)
+		return 'drums';
+	return (example.voices && example.voices[channel + 1]) || 'lead';
+}
+
+function drive_curve(amount) {
+	const k = 1 + amount * 18;
+	const curve = new Float32Array(1024);
+	for (let i = 0; i < curve.length; i++) {
+		const x = i / (curve.length - 1) * 2 - 1;
+		curve[i] = Math.tanh(k * x) / Math.tanh(k);
+	}
+	return curve;
+}
 
 function start_audio() {
 	if (audio)
 		return;
 	audio = new AudioContext();
-	master = audio.createDynamicsCompressor();
-	master.connect(audio.destination);
+	const compressor = audio.createDynamicsCompressor();
+	compressor.threshold.value = -14;
+	compressor.ratio.value = 4;
+	compressor.connect(audio.destination);
+	drive = audio.createWaveShaper();
+	drive.oversample = '2x';
+	drive.connect(compressor);
+	mix = audio.createGain();
+	mix.connect(drive);
+	update_drive();
+
+	// a feedback delay, darkened each time round
+	delay_send = audio.createGain();
+	const delay = audio.createDelay(1.0);
+	delay.delayTime.value = DELAY_SECONDS;
+	delay_feedback = audio.createGain();
+	const darken = audio.createBiquadFilter();
+	darken.type = 'lowpass';
+	darken.frequency.value = 2800;
+	delay_send.connect(delay);
+	delay.connect(darken).connect(delay_feedback).connect(delay);
+	darken.connect(mix);
+	update_delay();
+
 	noise = audio.createBuffer(1, audio.sampleRate, audio.sampleRate);
 	const samples = noise.getChannelData(0);
 	for (let i = 0; i < samples.length; i++)
 		samples[i] = Math.random() * 2 - 1;
 }
 
-function envelope(gain, when, level, decay) {
+function update_drive() {
+	if (!audio)
+		return;
+	drive.curve = drive_curve(synth.drive);
+	mix.gain.value = 0.9 - synth.drive * 0.35;     // more drive, less level in, so it stays even
+}
+
+function update_delay() {
+	if (!audio)
+		return;
+	delay_feedback.gain.value = 0.25 + synth.delay * 0.4;
+}
+
+function send_to_delay(node, amount) {
+	if (amount <= 0)
+		return;
+	const send = audio.createGain();
+	send.gain.value = amount * synth.delay;
+	node.connect(send).connect(delay_send);
+}
+
+// ─── drums
+
+function decay_envelope(gain, when, level, decay) {
 	gain.gain.setValueAtTime(0.0001, when);
-	gain.gain.exponentialRampToValueAtTime(level, when + 0.003);
+	gain.gain.exponentialRampToValueAtTime(level, when + 0.002);
 	gain.gain.exponentialRampToValueAtTime(0.0001, when + decay);
 }
 
-function play_noise(when, level, decay, filter_type, frequency) {
+function play_noise(when, level, decay, filter_type, frequency, q = 0.8) {
 	const source = audio.createBufferSource();
 	source.buffer = noise;
+	source.playbackRate.value = 0.8 + Math.random() * 0.4;
 	const filter = audio.createBiquadFilter();
 	filter.type = filter_type;
 	filter.frequency.value = frequency;
+	filter.Q.value = q;
 	const gain = audio.createGain();
-	envelope(gain, when, level, decay);
-	source.connect(filter).connect(gain).connect(master);
-	source.start(when);
+	decay_envelope(gain, when, level, decay);
+	source.connect(filter).connect(gain).connect(mix);
+	source.start(when, Math.random() * 0.5);
 	source.stop(when + decay + 0.05);
+	return gain;
 }
 
-function play_tone(when, level, decay, from_hz, to_hz) {
+function play_tone(when, level, decay, from_hz, to_hz, sweep, type = 'sine') {
 	const osc = audio.createOscillator();
+	osc.type = type;
 	osc.frequency.setValueAtTime(from_hz, when);
-	osc.frequency.exponentialRampToValueAtTime(to_hz, when + decay);
+	osc.frequency.exponentialRampToValueAtTime(to_hz, when + sweep);
 	const gain = audio.createGain();
-	envelope(gain, when, level, decay);
-	osc.connect(gain).connect(master);
+	decay_envelope(gain, when, level, decay);
+	osc.connect(gain).connect(mix);
 	osc.start(when);
 	osc.stop(when + decay + 0.05);
 }
 
-// General MIDI drum notes, roughly.
-function play_drum(note, velocity, when) {
-	const level = 0.15 + 0.5 * velocity / 127;
-	if (note === 35 || note === 36)
-		play_tone(when, level, 0.25, 150, 40);
-	else if (note === 38 || note === 40) {
-		play_noise(when, level * 0.6, 0.15, 'bandpass', 1800);
-		play_tone(when, level * 0.4, 0.1, 220, 160);
+// The 808's six square waves, for hats, cymbals and cowbell.
+const METAL_HZ = [205.3, 304.4, 369.6, 522.7, 540.0, 800.0];
+
+function play_metal(when, level, decay, highpass_hz, frequencies = METAL_HZ) {
+	const bandpass = audio.createBiquadFilter();
+	bandpass.type = 'bandpass';
+	bandpass.frequency.value = 10000;
+	bandpass.Q.value = 0.6;
+	const highpass = audio.createBiquadFilter();
+	highpass.type = 'highpass';
+	highpass.frequency.value = highpass_hz;
+	const gain = audio.createGain();
+	decay_envelope(gain, when, level, decay);
+	bandpass.connect(highpass).connect(gain).connect(mix);
+	for (const hz of frequencies) {
+		const osc = audio.createOscillator();
+		osc.type = 'square';
+		osc.frequency.value = hz * 1.37;
+		osc.connect(bandpass);
+		osc.start(when);
+		osc.stop(when + decay + 0.05);
 	}
-	else if (note === 39)
-		play_noise(when, level * 0.7, 0.12, 'bandpass', 1200);
-	else if (note === 42 || note === 44)
-		play_noise(when, level * 0.35, 0.05, 'highpass', 7000);
-	else if (note === 46)
-		play_noise(when, level * 0.35, 0.3, 'highpass', 7000);
-	else if (note === 49 || note === 57 || note === 51 || note === 59)
-		play_noise(when, level * 0.3, 0.8, 'highpass', 5000);
-	else if (note >= 41 && note <= 50)
-		play_tone(when, level * 0.7, 0.2, 60 + (note - 41) * 18, 50 + (note - 41) * 12);
-	else
-		play_noise(when, level * 0.3, 0.03, 'bandpass', 300 + note * 40);
+	return gain;
 }
 
-function synth_note_on(channel, note, velocity, when) {
-	if (channel === DRUM_CHANNEL) {
-		play_drum(note, velocity, when);
+// General MIDI drum notes.
+function play_drum(note, velocity, when) {
+	const level = 0.25 + 0.75 * velocity / 127;
+	switch (note) {
+		case 35:
+		case 36:     // kick: a sine falling fast, with a click
+			play_tone(when, level * 0.95, 0.45, 190, 46, 0.09);
+			play_noise(when, level * 0.25, 0.012, 'bandpass', 3200, 1.2);
+			return;
+		case 37:     // side stick
+			play_tone(when, level * 0.35, 0.04, 1700, 1500, 0.02, 'triangle');
+			play_noise(when, level * 0.2, 0.025, 'bandpass', 2500, 2);
+			return;
+		case 38:
+		case 40:     // snare: a tuned body and bright noise
+			play_tone(when, level * 0.4, 0.11, 240, 180, 0.05, 'triangle');
+			play_noise(when, level * 0.5, 0.22, 'highpass', 1400);
+			return;
+		case 39: {   // clap: three quick bursts and a tail
+			for (const offset of [0, 0.011, 0.022])
+				play_noise(when + offset, level * 0.45, 0.012, 'bandpass', 1150, 1.4);
+			play_noise(when + 0.03, level * 0.4, 0.2, 'bandpass', 1150, 1.4);
+			return;
+		}
+		case 42:
+		case 44:     // closed and pedal hat
+			play_metal(when, level * 0.22, note === 42 ? 0.045 : 0.07, 7000);
+			return;
+		case 46:     // open hat
+			play_metal(when, level * 0.2, 0.32, 7000);
+			return;
+		case 49:
+		case 52:
+		case 55:
+		case 57:     // crash, china, splash
+			play_metal(when, level * 0.13, note === 55 ? 0.5 : 1.1, 5000);
+			play_noise(when, level * 0.08, 0.9, 'highpass', 6000);
+			return;
+		case 51:
+		case 59:     // ride
+			play_metal(when, level * 0.1, 0.7, 3500);
+			return;
+		case 53:     // ride bell
+			play_metal(when, level * 0.14, 0.5, 1500, [540, 800, 1250]);
+			return;
+		case 54:     // tambourine
+			play_noise(when, level * 0.2, 0.12, 'highpass', 8000);
+			play_metal(when, level * 0.08, 0.1, 6000);
+			return;
+		case 56:     // cowbell
+			play_metal(when, level * 0.2, 0.25, 500, [540, 800]);
+			return;
+		case 58: {   // vibraslap: a rattle
+			for (let i = 0; i < 6; i++)
+				play_noise(when + i * 0.03, level * 0.18 * (1 - i / 7), 0.025, 'bandpass', 2600, 3);
+			return;
+		}
+	}
+	if (note >= 41 && note <= 50) {     // toms, low to high
+		const hz = 80 + (note - 41) * 22;
+		play_tone(when, level * 0.7, 0.3, hz * 1.6, hz, 0.12);
 		return;
 	}
-	synth_note_off(channel, note, when);
-	const osc = audio.createOscillator();
-	osc.type = 'triangle';
-	if (channel + 1 === example.bass_channel)
-		osc.type = 'sawtooth';
-	osc.frequency.value = 440 * Math.pow(2, (note - 69) / 12);
-	const filter = audio.createBiquadFilter();
-	filter.type = 'lowpass';
-	filter.frequency.value = 2200;
-	const gain = audio.createGain();
-	const level = 0.04 + 0.08 * velocity / 127;
-	gain.gain.setValueAtTime(0.0001, when);
-	gain.gain.exponentialRampToValueAtTime(level, when + 0.01);
-	gain.gain.exponentialRampToValueAtTime(level * 0.6, when + 0.4);
-	osc.connect(filter).connect(gain).connect(master);
-	osc.start(when);
-	voices.set(channel + ':' + note, { osc, gain });
+	play_noise(when, level * 0.2, 0.03, 'bandpass', 300 + note * 40);
 }
 
-function synth_note_off(channel, note, when) {
+// ─── acid
+
+function acid_cutoff_hz() {
+	return 60 * Math.pow(2, synth.cutoff * 7.5);      // 60 Hz .. about 11 kHz
+}
+
+function acid_note_on(channel, note, velocity, when) {
+	const accent = velocity >= 100;
+	const frequency = midi_to_hz(note);
+	const level = 0.16 * (0.6 + 0.4 * velocity / 127) * (accent ? 1 + synth.accent * 0.6 : 1);
+	const previous = acid_voices.get(channel);
+
+	// a slide: this note starts as the last one stops, so carry on from it
+	if (
+		previous
+		&& previous.released_at !== null
+		&& Math.abs(when - previous.released_at) < 0.004
+	) {
+		previous.osc.frequency.cancelScheduledValues(when);
+		previous.osc.frequency.setTargetAtTime(frequency, when, 0.022);
+		previous.amp.gain.cancelScheduledValues(previous.released_at);
+		previous.amp.gain.setTargetAtTime(level * 0.8, when, 0.01);
+		previous.osc.stop(when + 60);      // the last stop() wins: keep it going
+		previous.note = note;
+		previous.released_at = null;
+		return;
+	}
+	if (previous)
+		previous.amp.gain.setTargetAtTime(0.0001, when, 0.004);
+
+	const osc = audio.createOscillator();
+	osc.type = 'sawtooth';
+	osc.frequency.setValueAtTime(frequency, when);
+	const filter = audio.createBiquadFilter();
+	filter.type = 'lowpass';
+	filter.Q.value = 1 + synth.resonance * 22;
+	const resting = acid_cutoff_hz();
+	const sweep = synth.env_mod * (accent ? 1 + synth.accent : 1);
+	const peak = Math.min(resting * Math.pow(2, 1 + sweep * 5), 16000);
+	const closing = (0.03 + synth.decay * 0.35) * (accent ? 0.6 : 1);
+	filter.frequency.setValueAtTime(peak, when);
+	filter.frequency.setTargetAtTime(resting, when + 0.002, closing);
+	const amp = audio.createGain();
+	amp.gain.setValueAtTime(0.0001, when);
+	amp.gain.exponentialRampToValueAtTime(level, when + 0.003);
+	amp.gain.setTargetAtTime(level * 0.8, when + 0.003, 0.25);
+	osc.connect(filter).connect(amp).connect(mix);
+	send_to_delay(amp, 0.25);
+	osc.start(when);
+	osc.stop(when + 60);
+	acid_voices.set(channel, { osc, amp, note, released_at: null });
+}
+
+function acid_note_off(channel, note, when) {
+	const voice = acid_voices.get(channel);
+	if (
+		!voice
+		|| voice.note !== note
+		|| voice.released_at !== null
+	)
+		return;
+	voice.amp.gain.cancelScheduledValues(when);
+	voice.amp.gain.setTargetAtTime(0.0001, when, 0.012);
+	voice.osc.stop(when + 0.2);
+	voice.released_at = when;
+}
+
+// ─── pads, plucks and leads
+
+function poly_note_on(role, channel, note, velocity, when) {
+	poly_note_off(channel, note, when);
+	const frequency = midi_to_hz(note);
+	const amp = audio.createGain();
+	const filter = audio.createBiquadFilter();
+	filter.type = 'lowpass';
+	const oscillators = [];
+	const add_osc = (type, detune_cents) => {
+		const osc = audio.createOscillator();
+		osc.type = type;
+		osc.frequency.value = frequency;
+		osc.detune.value = detune_cents;
+		osc.connect(filter);
+		osc.start(when);
+		oscillators.push(osc);
+	};
+	let level = 0.05 + 0.05 * velocity / 127;
+	let release_seconds = 0.08;
+	amp.gain.setValueAtTime(0.0001, when);
+	if (role === 'pad') {
+		add_osc('sawtooth', -9);
+		add_osc('sawtooth', 9);
+		filter.frequency.value = 1300;
+		filter.Q.value = 0.8;
+		level *= 0.55;
+		amp.gain.linearRampToValueAtTime(level, when + 0.06);
+		release_seconds = 0.25;
+		send_to_delay(amp, 0.25);
+	}
+	else if (role === 'pluck') {
+		add_osc('square', 0);
+		filter.Q.value = 6;
+		filter.frequency.setValueAtTime(4200, when);
+		filter.frequency.setTargetAtTime(500, when, 0.06);
+		level *= 0.8;
+		amp.gain.exponentialRampToValueAtTime(level, when + 0.002);
+		amp.gain.setTargetAtTime(0.0001, when + 0.002, 0.12);
+		send_to_delay(amp, 0.9);
+	}
+	else {     // lead
+		add_osc('sawtooth', 0);
+		add_osc('square', 1200);    // an octave up, quietly, for some edge
+		filter.Q.value = 4;
+		filter.frequency.setValueAtTime(3500, when);
+		filter.frequency.setTargetAtTime(1400, when, 0.15);
+		level *= 0.5;
+		amp.gain.exponentialRampToValueAtTime(level, when + 0.005);
+		amp.gain.setTargetAtTime(level * 0.7, when + 0.005, 0.2);
+		send_to_delay(amp, 0.7);
+	}
+	filter.connect(amp).connect(mix);
+	voices.set(channel + ':' + note, {
+		release(at) {
+			amp.gain.cancelScheduledValues(at);
+			amp.gain.setTargetAtTime(0.0001, at, release_seconds / 3);
+			for (const osc of oscillators)
+				osc.stop(at + release_seconds + 0.2);
+		},
+	});
+}
+
+function poly_note_off(channel, note, when) {
 	const key = channel + ':' + note;
 	const voice = voices.get(key);
 	if (!voice)
 		return;
 	voices.delete(key);
-	voice.gain.gain.cancelScheduledValues(when);
-	voice.gain.gain.setTargetAtTime(0.0001, when, 0.06);
-	voice.osc.stop(when + 0.4);
+	voice.release(when);
+}
+
+// ─── by role
+
+function synth_note_on(channel, note, velocity, when) {
+	const role = voice_role(channel);
+	if (role === 'drums')
+		play_drum(note, velocity, when);
+	else if (role === 'acid')
+		acid_note_on(channel, note, velocity, when);
+	else
+		poly_note_on(role, channel, note, velocity, when);
+}
+
+function synth_note_off(channel, note, when) {
+	const role = voice_role(channel);
+	if (role === 'acid')
+		acid_note_off(channel, note, when);
+	else if (role !== 'drums')
+		poly_note_off(channel, note, when);
+}
+
+function synth_channel_off(channel, when) {
+	for (const key of [...voices.keys()]) {
+		const [voice_channel, note] = key.split(':').map(Number);
+		if (voice_channel === channel)
+			poly_note_off(voice_channel, note, when);
+	}
+	const acid = acid_voices.get(channel);
+	if (acid)
+		acid_note_off(channel, acid.note, when);
 }
 
 // ─── MIDI from the example ───────────────────────────────────────────────────
@@ -282,9 +587,9 @@ $('output').addEventListener('change', (event) => {
 });
 
 function all_notes_off() {
-	for (const key of [...voices.keys()]) {
-		const [channel, note] = key.split(':').map(Number);
-		synth_note_off(channel, note, audio.currentTime);
+	if (audio) {
+		for (let channel = 0; channel < 16; channel++)
+			synth_channel_off(channel, audio.currentTime);
 	}
 	if (output) {
 		for (let channel = 0; channel < 16; channel++)
@@ -483,7 +788,9 @@ function arc_path(from_degrees, to_degrees, radius) {
 	return `M ${x1} ${y1} A ${radius} ${radius} 0 ${large} 1 ${x2} ${y2}`;
 }
 
-function make_knob(index, label, initial) {
+// A knob from 0 to 1. on_set(value) is called as it's turned; position(), if given, is where it
+// really is (refresh() follows it); reset_to is where a double-click puts it.
+function make_knob(label, start, { on_set, position = null, reset_to = start }) {
 	const element = document.createElement('div');
 	element.className = 'knob';
 	element.innerHTML = `
@@ -499,7 +806,7 @@ function make_knob(index, label, initial) {
 	element.querySelector('.track').setAttribute('d', arc_path(-KNOB_SWEEP / 2, KNOB_SWEEP / 2, 26));
 	element.title = label + ' (drag up/down, scroll, double-click to reset)';
 
-	let value = initial;
+	let value = start;
 	const show = () => {
 		const angle = -KNOB_SWEEP / 2 + value * KNOB_SWEEP;
 		const level = element.querySelector('.level');
@@ -513,7 +820,7 @@ function make_knob(index, label, initial) {
 	const set = (new_value) => {
 		value = Math.min(Math.max(new_value, 0), 1);
 		show();
-		kipple._kipple_knob(index, value);
+		on_set(value);
 	};
 
 	let drag_start_y = 0;
@@ -537,12 +844,15 @@ function make_knob(index, label, initial) {
 		event.preventDefault();
 		set(value - Math.sign(event.deltaY) * 0.02);
 	}, { passive: false });
-	element.addEventListener('dblclick', () => set(initial));
-	// Follow the example's knob position: a loaded patch moves it.
+	element.addEventListener('dblclick', () => set(reset_to));
+	// Follow where the knob really is: loading a patch moves the example's knobs.
 	element.refresh = () => {
-		if (dragging)
+		if (
+			dragging
+			|| position === null
+		)
 			return;
-		value = kipple._kipple_knob_position(index);
+		value = position();
 		show();
 	};
 	show();
@@ -573,40 +883,49 @@ function update_drawer_space() {
 	document.body.style.setProperty('--drawer-height', Math.ceil(height) + 'px');
 }
 
+const banks = new Map();     // bank name -> its knobs' element
+
+// The bank's element, making it and its tab the first time.
+function get_bank(bank_name) {
+	if (banks.has(bank_name))
+		return banks.get(bank_name);
+	const bank = document.createElement('div');
+	bank.className = 'knobs';
+	bank.dataset.bank = bank_name;
+	$('banks').append(bank);
+	banks.set(bank_name, bank);
+
+	const tab = document.createElement('button');
+	tab.textContent = bank_name;
+	tab.dataset.bank = bank_name;
+	tab.addEventListener('pointerdown', (event) => event.preventDefault());    // no focus
+	tab.addEventListener('click', () => {
+		// the open tab folds the knobs away; another tab opens its bank
+		if (tab.classList.contains('open'))
+			open_bank('');
+		else
+			open_bank(bank_name);
+	});
+	$('bank-tabs').append(tab);
+	return bank;
+}
+
+// The example's knobs, by bank, then the Synth bank for the built-in synth.
 function build_knobs() {
-	if (!kipple._kipple_knob_count)
-		return;
-	const count = kipple._kipple_knob_count();
-	if (count === 0)
-		return;
-	const banks = new Map();
+	let count = 0;
+	if (kipple._kipple_knob_count)
+		count = kipple._kipple_knob_count();
 	for (let i = 0; i < count; i++) {
 		const bank_name = kipple.UTF8ToString(kipple._kipple_knob_bank(i));
-		if (!banks.has(bank_name)) {
-			const bank = document.createElement('div');
-			bank.className = 'knobs';
-			bank.dataset.bank = bank_name;
-			$('banks').append(bank);
-			banks.set(bank_name, bank);
-
-			const tab = document.createElement('button');
-			tab.textContent = bank_name;
-			tab.dataset.bank = bank_name;
-			tab.addEventListener('pointerdown', (event) => event.preventDefault());    // no focus
-			tab.addEventListener('click', () => {
-				// the open tab folds the knobs away; another tab opens its bank
-				if (tab.classList.contains('open'))
-					open_bank('');
-				else
-					open_bank(bank_name);
-			});
-			$('bank-tabs').append(tab);
-		}
 		const label = kipple.UTF8ToString(kipple._kipple_knob_label(i));
-		const knob = make_knob(i, label, kipple._kipple_knob_initial(i));
+		const knob = make_knob(label, kipple._kipple_knob_initial(i), {
+			on_set: (value) => kipple._kipple_knob(i, value),
+			position: () => kipple._kipple_knob_position(i),
+		});
 		knob_elements.push(knob);
-		banks.get(bank_name).append(knob);
+		get_bank(bank_name).append(knob);
 	}
+	build_synth_knobs();
 	$('knob-section').hidden = false;
 	document.body.classList.add('has-drawer');
 
@@ -620,6 +939,35 @@ function build_knobs() {
 	}
 	open_bank(start_bank);
 	window.addEventListener('resize', update_drawer_space);
+}
+
+const SYNTH_KNOBS = [
+	['Cutoff', 'cutoff'],
+	['Resonance', 'resonance'],
+	['Env mod', 'env_mod'],
+	['Decay', 'decay'],
+	['Accent', 'accent'],
+	['Drive', 'drive', update_drive],
+	['Delay', 'delay', update_delay],
+];
+
+function build_synth_knobs() {
+	const bank = get_bank('Synth');
+	for (const [label, key, update] of SYNTH_KNOBS) {
+		bank.append(make_knob(label, synth[key], {
+			reset_to: SYNTH_DEFAULTS[key],
+			on_set: (value) => {
+				synth[key] = value;
+				if (update)
+					update();
+				try {
+					localStorage.setItem(SYNTH_KEY, JSON.stringify(synth));
+				} catch (error) {
+					// no storage: it just won't be remembered
+				}
+			},
+		}));
+	}
 }
 
 // keys for actions, by the label the example gives them
