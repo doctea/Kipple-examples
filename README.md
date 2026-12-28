@@ -8,7 +8,8 @@ computer with no hardware at all: MIDI is printed instead of sent, and the scree
 a picture.
 
 **Play with them in your browser: https://doctea.github.io/Kipple-examples/** — the same code,
-compiled to WebAssembly, with the screen, the buttons, knobs, a small synth (or Web MIDI out),
+compiled to WebAssembly, with the screen, the buttons, knobs, a small synth (an acid bass with
+slides and accents, pads, plucks and 909-ish drums, with its own knobs) or Web MIDI out,
 and each example's source on the page.
 
 ## The examples
@@ -21,7 +22,7 @@ and each example's source on the page.
 | [04_menu](examples/04_menu/main.cpp) | The chords, with a screen to change tempo, key and scale | ✓ | ✓ | | | ✓ | |
 | [05_everything](examples/05_everything/main.cpp) | Modulated drums with a menu, saving settings to flash | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [06_sequencers](examples/06_sequencers/main.cpp) | A tour of seqlib: Euclidean patterns and their pages, a Turing machine, FlexiArps following an arranged chord progression, shuffle, a dozen modulation sources, knobs for density and harmony, held notes that follow key changes, and saving patches. Uses midihelpers' real clock (uClock) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| [07_modulation](examples/07_modulation/main.cpp) | The parameters library on its own: a melody whose pitch, velocity, note length and density are moved by an LFO, random values and knobs. Shows your own parameters, slot modes, sum and multiply, sample & hold, and the menus for all of it | ✓ | ✓ | | ✓ | ✓ | |
+| [07_modulation](examples/07_modulation/main.cpp) | The parameters library on its own: an acid line whose pitch, velocity, note length and density are moved by an LFO, random values and knobs. Shows your own parameters, slot modes, sum and multiply, sample & hold, and the menus for all of it | ✓ | ✓ | | ✓ | ✓ | |
 
 What the libraries do:
 

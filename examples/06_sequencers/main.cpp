@@ -62,7 +62,8 @@ ExampleMidiOut midi_out;   // not "midi": that is the MIDI library's namespace
 ParameterManager *parameter_manager = new ParameterManager();   // seqlib and parameters use this global
 BaseSequencer *sequencer = nullptr;                              // seqlib's global (sequencing.h)
 
-const float START_BPM = 110.0f;
+const float START_BPM = 124.0f;
+const scale_index_t SCALE_AEOLIAN = 5;     // natural minor, in midihelpers' list of scales
 
 // A swing for shuffle track 0: every second sixteenth comes 8/24 of a step late (24 is a
 // sixteenth here). Every pattern starts on track 0; its page can move it to another.
@@ -362,6 +363,7 @@ void setup() {
 
 	// The harmony everything follows. setup_output() hooks the outputs up to it.
 	conductor = new Conductor();
+	conductor->set_scale_identity(SCALE_ROOT_A, SCALE_AEOLIAN);     // A minor; the Key and Scale knobs start here
 	setup_arranger();
 
 	// Outputs: drums (channel 10), Bass (3), Melody (1), Chords (2), and four FlexiArps (5).
@@ -372,6 +374,10 @@ void setup() {
 	MIDIChordGeneratorOutput *chords_output = (MIDIChordGeneratorOutput*)output_processor->get_output_for_label("Chords");
 	chords_output->chord_player.set_selected_chord(CHORD::GLOBAL);
 	chords_output->chord_player.set_inversion(CHORD_GLOBAL_INVERSION);
+	// The Bass (a note from how many drums hit) and the Melody (the Turing machine) play any
+	// semitone unless quantised: keep them in the key, like the arps.
+	for (const char *label : { "Bass", "Melody" })
+		((MIDINoteOutput*)output_processor->get_output_for_label(label))->set_quantise_mode(QUANTISE_MODE_SCALE);
 	setup_flexiarp_outputs(output_processor, &midi_out, 4, 5);
 	// Arps 1 and 2 step through the current chord; 3 stays on the scale (the default), for contrast.
 	// Each output's menu page can change this.
@@ -411,7 +417,7 @@ void setup() {
 	parameter_manager->addInput(tm_pattern);     // the Turing machine is also a modulation source
 	// how much of the swing template plays (-1..1). Before getParameters(): its parameter, and so
 	// the Swing knob, start from this.
-	shuffle_pattern_wrapper[0]->set_amount(0.75f);
+	shuffle_pattern_wrapper[0]->set_amount(0.3f);
 	parameter_manager->addParameters(shuffle_pattern_wrapper.getParameters());
 	sequencer->getParameters();
 
