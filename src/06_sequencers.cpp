@@ -1,13 +1,13 @@
 // 06 sequencers: a tour of seqlib, with its own menu pages for everything.
 // Libraries: midihelpers, seqlib, parameters, mymenu, saveloadlib (+ foundling, uClock)
 // Build flags: -DUSE_UCLOCK -DENABLE_SHUFFLE -DENABLE_SCALES -DENABLE_TIME_SIGNATURE
-//              -DENABLE_ARRANGER -DNUM_SONG_SECTIONS=1 -DNUM_GLOBAL_DENSITY_GROUPS=6
+//              -DENABLE_ARRANGER -DNUM_SONG_SECTIONS=1 -DNUM_GLOBAL_DENSITY_GROUPS=7
 //              -DENABLE_EUCLIDIAN -DENABLE_PARAMETERS -DENABLE_CV_INPUT -DENABLE_STORAGE
 //              (and ENABLE_SD on the desktop or ENABLE_LITTLEFS on the Pico; and the screen flags)
 //
 // - Euclidean patterns for a drum kit, a bass line and a chord output, with seqlib's pattern
 //   pages: the circle, the grid, locks and mutation settings.
-// - A Turing machine playing the "Melody" output.
+// - Four Turing machines, each playing an output of its own (Melody, TM 2, TM 3, TM 4).
 // - Four FlexiArp outputs (MIDI channel 5): two step through the current chord, one through
 //   the scale, and one starts silent for you to set up. They have a density group of their own.
 // - midihelpers' Conductor holding the harmony, and its Arranger playing a chord progression
@@ -84,8 +84,26 @@ const DensityGroupMapping DENSITY_GROUPS[] = {
 	{ "HiTom", 1 }, { "LoTom", 1 }, { "Tamb", 1 }, { "Vibra", 1 },
 	{ "PHH", 2 }, { "OHH", 2 }, { "CHH", 2 },
 	{ "Cymbal 1", 3 }, { "Cymbal 2", 3 }, { "Splash", 3 }, { "Ride Bell", 3 }, { "Ride Cymbal", 3 },
-	{ "Bass", 4 }, { "Melody", 4 }, { "Chords", 4 },
-	{ "FlexiArp 1", 5 }, { "FlexiArp 2", 5 }, { "FlexiArp 3", 5 }, { "FlexiArp 4", 5 },
+	{ "Bass", 4 }, { "Melody", 4 },     // Melody's Euclidean pattern is silent: the Turing machine plays it
+	{ "Chords", 5 },
+	{ "FlexiArp 1", 6 }, { "FlexiArp 2", 6 }, { "FlexiArp 3", 6 }, { "FlexiArp 4", 6 },
+};
+const int8_t TOMS_AND_PERCUSSION_GROUP = 1;
+
+// Four Turing machine tracks, each with an output of its own: a MIDI channel and a range of notes
+// (outside it, notes move by octaves to fit). Melody is the drum kit's; the others are added here.
+struct TuringTrack {
+	const char *input_name;     // as a modulation source
+	const char *output;
+	int8_t channel;
+	int8_t lowest_note;
+	int8_t highest_note;
+};
+const TuringTrack TURING_TRACKS[] = {
+	{ "TM 1", "Melody", 1, 60, 84 },
+	{ "TM 2", "TM 2",   6, 48, 72 },
+	{ "TM 3", "TM 3",   7, 72, 96 },
+	{ "TM 4", "TM 4",   8, 36, 55 },
 };
 
 void setup_arranger() {
@@ -210,17 +228,30 @@ void connect(const char *parameter_name, const char *input_name, float amount) {
 		{ "Toms+perc",  "Rhythm",  "Global density 1" },
 		{ "Hats",       "Rhythm",  "Global density 2" },
 		{ "Cymbals",    "Rhythm",  "Global density 3" },
-		{ "Bass+chords","Rhythm",  "Global density 4" },
-		{ "Arps",       "Rhythm",  "Global density 5" },
+		{ "Bass",       "Rhythm",  "Global density 4" },
+		{ "Chords",     "Rhythm",  "Global density 5" },
+		{ "Arps",       "Rhythm",  "Global density 6" },
 		{ "Swing",      "Rhythm",  "Shuffle amount 0" },
-		{ "TM mutate",  "Rhythm",  "TM 0 probability" },
 		{ "Mutation",   "Rhythm",  "Mutation amount" },
+		{ "TM 1 mutate","Turing",  "TM 0 probability" },
+		{ "TM 2 mutate","Turing",  "TM 1 probability" },
+		{ "TM 3 mutate","Turing",  "TM 2 probability" },
+		{ "TM 4 mutate","Turing",  "TM 3 probability" },
 		{ "Key",        "Harmony", "Root Note" },
 		{ "Scale",      "Harmony", "Mode" },
 		{ "Walk",       "Harmony", "Harmony walk" },
 		{ "Degree",     "Harmony", "Chord Degree" },
 		{ "Type",       "Harmony", "Chord Type" },
 		{ "Inversion",  "Harmony", "Chord Inversion" },
+		// connected to nothing: assign them on a parameter's page, or with MIDI learn (L)
+		{ "User 1",     "User",    nullptr },
+		{ "User 2",     "User",    nullptr },
+		{ "User 3",     "User",    nullptr },
+		{ "User 4",     "User",    nullptr },
+		{ "User 5",     "User",    nullptr },
+		{ "User 6",     "User",    nullptr },
+		{ "User 7",     "User",    nullptr },
+		{ "User 8",     "User",    nullptr },
 	};
 	const unsigned NUM_KNOBS = sizeof(KNOBS) / sizeof(KNOBS[0]);
 	const uint8_t KNOB_PIN_BASE = 40;    // pins nothing else uses
@@ -232,8 +263,11 @@ void connect(const char *parameter_name, const char *input_name, float amount) {
 			VoltageSourceBase *source = parameter_manager->addVoltageSource(
 				new ArduinoPinVoltageSource(10 + i, KNOB_PIN_BASE + i, 0.0f, 3.3f)
 			);
+			const char *group = "Knobs";
+			if (KNOBS[i].parameter == nullptr)
+				group = "User knobs";
 			knob_inputs[i] = parameter_manager->addInput(
-				new VoltageParameterInput((char*)KNOBS[i].label, "Knobs", source, 0.002f, UNIPOLAR)
+				new VoltageParameterInput((char*)KNOBS[i].label, (char*)group, source, 0.002f, UNIPOLAR)
 			);
 		}
 	}
@@ -241,6 +275,8 @@ void connect(const char *parameter_name, const char *input_name, float amount) {
 	// The Harmony knobs want the Conductor's parameters: the Chords output has its own "Chord Type"
 	// and "Chord Inversion", which the arranged chords don't use, and a search by name finds those first.
 	FloatParameter *find_knob_parameter(const KnobMapping &knob) {
+		if (knob.parameter == nullptr)
+			return nullptr;
 		if (strcmp(knob.bank, "Harmony") != 0)
 			return parameter_manager->getParameterForName(knob.parameter);
 		for (FloatParameter *parameter : *conductor->get_parameters()) {
@@ -251,11 +287,14 @@ void connect(const char *parameter_name, const char *input_name, float amount) {
 	}
 
 	// After the menus: some parameters (the Turing machine's) only exist once those are built.
+	// Every entry gets a knob, in order: the patch saves them by number.
 	void connect_knobs() {
 		for (unsigned i = 0 ; i < NUM_KNOBS ; i++) {
 			FloatParameter *parameter = find_knob_parameter(KNOBS[i]);
 			if (parameter == nullptr) {
-				Serial_printf("connect_knobs(): no parameter '%s'\n", KNOBS[i].parameter);
+				if (KNOBS[i].parameter != nullptr)
+					Serial_printf("connect_knobs(): no parameter '%s'\n", KNOBS[i].parameter);
+				desktop_add_knob(KNOBS[i].label, KNOBS[i].bank, KNOB_PIN_BASE + i, 0.0f);
 				continue;
 			}
 			desktop_add_knob(KNOBS[i].label, KNOBS[i].bank, KNOB_PIN_BASE + i, parameter->getCurrentNormalValue());
@@ -290,7 +329,7 @@ void connect(const char *parameter_name, const char *input_name, float amount) {
 // The patch: everything that registers its own settings, plus (desktop and browser) the knobs.
 const char *PATCH_FILE = "/patch_06.txt";
 
-class Patch : public SHStorage<5, 16> {    // children, settings
+class Patch : public SHStorage<5, 32> {    // children, settings
 	public:
 	Patch() {
 		set_path_segment("Patch");
@@ -366,7 +405,8 @@ void setup() {
 	conductor->set_scale_identity(SCALE_ROOT_A, SCALE_AEOLIAN);     // A minor; the Key and Scale knobs start here
 	setup_arranger();
 
-	// Outputs: drums (channel 10), Bass (3), Melody (1), Chords (2), and four FlexiArps (5).
+	// Outputs: drums (channel 10), Bass (3), Melody (1), Chords (2), four FlexiArps (5), and the
+	// Turing machines' TM 2, 3 and 4 (6, 7, 8).
 	setup_output(&midi_out, new FullDrumKitAndBassAndChordsMIDIOutputProcessor(&midi_out));
 	output_processor->set_requantise_held_notes(true);    // a key or chord change moves held notes too
 	// The Chords output plays the conductor's chord: the progression's type and inversion, and the
@@ -374,11 +414,12 @@ void setup() {
 	MIDIChordGeneratorOutput *chords_output = (MIDIChordGeneratorOutput*)output_processor->get_output_for_label("Chords");
 	chords_output->chord_player.set_selected_chord(CHORD::GLOBAL);
 	chords_output->chord_player.set_inversion(CHORD_GLOBAL_INVERSION);
-	// The Bass (a note from how many drums hit) and the Melody (the Turing machine) play any
-	// semitone unless quantised: keep them in the key, like the arps.
-	for (const char *label : { "Bass", "Melody" })
-		((MIDINoteOutput*)output_processor->get_output_for_label(label))->set_quantise_mode(QUANTISE_MODE_SCALE);
+	// The Bass (a note from how many drums hit) plays any semitone unless quantised: keep it in
+	// the key, like the arps. (The Turing machines' outputs are set up the same way below.)
+	((MIDINoteOutput*)output_processor->get_output_for_label("Bass"))->set_quantise_mode(QUANTISE_MODE_SCALE);
 	setup_flexiarp_outputs(output_processor, &midi_out, 4, 5);
+	// The Turing machine tracks' outputs, after the Euclidean patterns' (configure_sequencer() below
+	// gives each existing output a pattern; these don't need one).
 	// Arps 1 and 2 step through the current chord; 3 stays on the scale (the default), for contrast.
 	// Each output's menu page can change this.
 	for (const char *label : { "FlexiArp 1", "FlexiArp 2" })
@@ -402,19 +443,35 @@ void setup() {
 	for (const DensityGroupMapping &mapping : DENSITY_GROUPS)
 		set_density_group(euclidian, mapping.label, mapping.group);
 	euclidian->reset_patterns();
+	euclidian->set_density(TOMS_AND_PERCUSSION_GROUP, 0.3f);    // under the kick and snare, to start with
+	for (const TuringTrack &track : TURING_TRACKS) {
+		if (output_processor->get_output_for_label(track.output) == nullptr)
+			output_processor->addNode(new MIDINoteOutput(track.output, &midi_out, track.channel));
+		MIDINoteOutput *output = (MIDINoteOutput*)output_processor->get_output_for_label(track.output);
+		output->set_quantise_mode(QUANTISE_MODE_SCALE);      // the machine picks any note: keep it in the key
+		output->setLowestNote(track.lowest_note);
+		output->setHighestNote(track.highest_note);
+		output->setLowestNoteMode(NOTE_LIMIT_MODE::TRANSPOSE);
+		output->setHighestNoteMode(NOTE_LIMIT_MODE::TRANSPOSE);
+	}
 	output_processor->setup_parameters();
 	multi->addSequencer(euclidian);
 
+	// Four Turing machines, one per track: each plays its output, and is a modulation source too.
 	SimpleSequencer *turing = new SimpleSequencer(output_processor->nodes);
-	TuringMachinePattern *tm_pattern = new TuringMachinePattern(output_processor->nodes);
-	tm_pattern->set_steps(16);
-	tm_pattern->set_output(output_processor->get_output_for_label("Melody"));
-	turing->add_pattern(tm_pattern);
+	TuringMachinePattern *tm_patterns[4];
+	for (int i = 0 ; i < 4 ; i++) {
+		tm_patterns[i] = new TuringMachinePattern(output_processor->nodes, TURING_TRACKS[i].input_name);
+		tm_patterns[i]->set_steps(16);
+		tm_patterns[i]->set_output(output_processor->get_output_for_label(TURING_TRACKS[i].output));
+		turing->add_pattern(tm_patterns[i]);
+	}
 	multi->addSequencer(turing);
 
 	setup_modulation_sources();
 	parameter_manager->addParameters(conductor->get_parameters());   // the Harmony page's parameters (walk, root, mode, chord)
-	parameter_manager->addInput(tm_pattern);     // the Turing machine is also a modulation source
+	for (TuringMachinePattern *tm_pattern : tm_patterns)
+		parameter_manager->addInput(tm_pattern);     // the Turing machines are modulation sources too
 	// how much of the swing template plays (-1..1). Before getParameters(): its parameter, and so
 	// the Swing knob, start from this.
 	shuffle_pattern_wrapper[0]->set_amount(0.3f);
@@ -427,7 +484,7 @@ void setup() {
 		// A few connections to start with, so the modulation is audible straight away.
 		connect("Global density 0", "LFO 2bar", 0.4f);     // kick, stick, clap and snare breathe
 		connect("Global density 2", "Rand beat", 0.5f);    // hats vary beat by beat
-		connect("Global density 5", "TM", 0.6f);           // the arps follow the Turing machine
+		connect("Global density 6", "TM 1", 0.6f);         // the arps follow the first Turing machine
 		connect("Global density 1", "Pot", 0.8f);          // toms, tambourine and vibraslap: on the pot
 	#endif
 

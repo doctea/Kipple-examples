@@ -5,7 +5,7 @@
 const EXAMPLES = {
 	'01_chords': {
 		title: '01 chords',
-		voices: { 1: 'pad', 2: 'acid' },
+		voices: { 1: ['pad', 'Chords'], 2: ['acid', 'Bass'] },
 		description: 'A chord progression, I–V–vi–IV in C major, with the bass note on its own channel. midihelpers builds the chords and picks the inversions.',
 	},
 	'02_drums': {
@@ -20,7 +20,7 @@ const EXAMPLES = {
 	},
 	'04_menu': {
 		title: '04 menu',
-		voices: { 1: 'pad', 2: 'acid' },
+		voices: { 1: ['pad', 'Chords'], 2: ['acid', 'Bass'] },
 		description: 'The chords, with a mymenu screen to change tempo, key and scale. Push to edit a control, turn to change it, Back to finish.',
 		screen: true,
 	},
@@ -32,13 +32,16 @@ const EXAMPLES = {
 	},
 	'06_sequencers': {
 		title: '06 sequencers',
-		voices: { 1: 'lead', 2: 'pad', 3: 'acid', 5: 'pluck' },
-		description: 'All of seqlib, with knobs, in A minor with an acid bass. Rhythm knobs set the drum densities, swing, the arps and mutation; Harmony knobs move the key, scale and chords, and everything follows. Synth knobs tweak the acid voice: cutoff, resonance and env mod are the fun ones. The Arrange pages edit the progression. Turn from the page title to look through the pages.',
+		voices: {
+			1: ['lead', 'TM 1'], 2: ['pad', 'Chords'], 3: ['acid', 'Bass'], 5: ['pluck', 'Arps'],
+			6: ['bell', 'TM 2'], 7: ['pluck', 'TM 3'], 8: ['acid', 'TM 4'],
+		},
+		description: 'All of seqlib, with knobs, in A minor with an acid bass. Rhythm knobs set each part\'s density (drums, toms, hats, cymbals, bass, chords, arps), swing and mutation; Turing knobs set how much each of the four Turing machines mutates; Harmony knobs move the key, scale and chords, and everything follows. User knobs are free: assign them on a parameter\'s page, or select a slot\'s L, push and turn one. Mix sets each part\'s level, and Synth shapes the acid voice. The Arrange pages edit the progression.',
 		screen: true,
 	},
 	'07_modulation': {
 		title: '07 modulation',
-		voices: { 1: 'acid' },
+		voices: { 1: ['acid', 'Line'] },
 		description: 'The parameters library on its own, playing an acid line: its pitch, velocity (accents), note length (slides, when a note runs into the next) and density are moved by an LFO, a random source and two knobs. Each parameter has a page with its three slots: change the source, amount, mode, sample & hold or multiply there and hear what it does. Knob A thins the notes out; Knob B sets how much the LFO changes the note length. The Synth knobs shape the sound. To learn a knob into a slot, select the slot\'s L, push, then turn the knob (and turn the slot\'s amount up).',
 		screen: true,
 	},
@@ -117,8 +120,10 @@ setInterval(() => { $('log').textContent = log_lines.join('\n'); }, 100);
 //   pad    chords: two detuned saws, soft attack
 //   pluck  arps: a short filtered square, with some delay
 //   lead   melodies: a filtered saw, with some delay
+//   bell   a two-operator FM bell
 // Channel 10 is drums, roughly a 909 with 808-ish metal for the hats and cymbals.
-// The Synth knobs set the acid voice, the drive and the delay.
+// Each channel has a bus with its level (the Mix knobs) and its send to the delay. The Synth knobs
+// set the acid voice, the drive and the delay.
 
 const SYNTH_DEFAULTS = {
 	cutoff: 0.22,      // where the acid filter rests
@@ -155,7 +160,55 @@ function midi_to_hz(note) {
 function voice_role(channel) {
 	if (channel === DRUM_CHANNEL)
 		return 'drums';
-	return (example.voices && example.voices[channel + 1]) || 'lead';
+	if (example.voices && example.voices[channel + 1])
+		return example.voices[channel + 1][0];
+	return 'lead';
+}
+
+// ─── each channel's bus: its level, and its send to the delay
+
+const DELAY_SEND = { acid: 0.25, pad: 0.25, pluck: 0.9, lead: 0.7, bell: 0.6, drums: 0 };
+const MIX_KEY = 'kipple-mix-' + name;
+const mix_levels = {};      // channel (from 0) -> 0..1; 0.8 is as it comes
+try {
+	Object.assign(mix_levels, JSON.parse(localStorage.getItem(MIX_KEY) || '{}'));
+} catch (error) {
+	// no storage: as they come
+}
+const buses = new Map();    // channel -> { level, send }
+
+function mix_level(channel) {
+	if (channel in mix_levels)
+		return mix_levels[channel];
+	return 0.8;
+}
+
+function bus_gain(channel) {
+	return Math.pow(mix_level(channel) / 0.8, 2);
+}
+
+function bus(channel) {
+	if (buses.has(channel))
+		return buses.get(channel).level;
+	const level = audio.createGain();
+	level.gain.value = bus_gain(channel);
+	level.connect(mix);
+	const send = audio.createGain();
+	send.gain.value = (DELAY_SEND[voice_role(channel)] || 0) * synth.delay;
+	level.connect(send).connect(delay_send);
+	buses.set(channel, { level, send });
+	return level;
+}
+
+function set_mix_level(channel, value) {
+	mix_levels[channel] = value;
+	if (buses.has(channel))
+		buses.get(channel).level.gain.value = bus_gain(channel);
+	try {
+		localStorage.setItem(MIX_KEY, JSON.stringify(mix_levels));
+	} catch (error) {
+		// no storage: it just won't be remembered
+	}
 }
 
 function drive_curve(amount) {
@@ -214,17 +267,13 @@ function update_delay() {
 	if (!audio)
 		return;
 	delay_feedback.gain.value = 0.25 + synth.delay * 0.4;
-}
-
-function send_to_delay(node, amount) {
-	if (amount <= 0)
-		return;
-	const send = audio.createGain();
-	send.gain.value = amount * synth.delay;
-	node.connect(send).connect(delay_send);
+	for (const [channel, channel_bus] of buses)
+		channel_bus.send.gain.value = (DELAY_SEND[voice_role(channel)] || 0) * synth.delay;
 }
 
 // ─── drums
+
+let drum_out = null;     // the drum channel's bus, while a drum plays
 
 function decay_envelope(gain, when, level, decay) {
 	gain.gain.setValueAtTime(0.0001, when);
@@ -242,7 +291,7 @@ function play_noise(when, level, decay, filter_type, frequency, q = 0.8) {
 	filter.Q.value = q;
 	const gain = audio.createGain();
 	decay_envelope(gain, when, level, decay);
-	source.connect(filter).connect(gain).connect(mix);
+	source.connect(filter).connect(gain).connect(drum_out);
 	source.start(when, Math.random() * 0.5);
 	source.stop(when + decay + 0.05);
 	return gain;
@@ -255,7 +304,7 @@ function play_tone(when, level, decay, from_hz, to_hz, sweep, type = 'sine') {
 	osc.frequency.exponentialRampToValueAtTime(to_hz, when + sweep);
 	const gain = audio.createGain();
 	decay_envelope(gain, when, level, decay);
-	osc.connect(gain).connect(mix);
+	osc.connect(gain).connect(drum_out);
 	osc.start(when);
 	osc.stop(when + decay + 0.05);
 }
@@ -273,7 +322,7 @@ function play_metal(when, level, decay, highpass_hz, frequencies = METAL_HZ) {
 	highpass.frequency.value = highpass_hz;
 	const gain = audio.createGain();
 	decay_envelope(gain, when, level, decay);
-	bandpass.connect(highpass).connect(gain).connect(mix);
+	bandpass.connect(highpass).connect(gain).connect(drum_out);
 	for (const hz of frequencies) {
 		const osc = audio.createOscillator();
 		osc.type = 'square';
@@ -287,6 +336,7 @@ function play_metal(when, level, decay, highpass_hz, frequencies = METAL_HZ) {
 
 // General MIDI drum notes.
 function play_drum(note, velocity, when) {
+	drum_out = bus(DRUM_CHANNEL);
 	const level = 0.25 + 0.75 * velocity / 127;
 	switch (note) {
 		case 35:
@@ -331,21 +381,21 @@ function play_drum(note, velocity, when) {
 			play_metal(when, level * 0.14, 0.5, 1500, [540, 800, 1250]);
 			return;
 		case 54:     // tambourine
-			play_noise(when, level * 0.2, 0.12, 'highpass', 8000);
-			play_metal(when, level * 0.08, 0.1, 6000);
+			play_noise(when, level * 0.13, 0.12, 'highpass', 8000);
+			play_metal(when, level * 0.05, 0.1, 6000);
 			return;
 		case 56:     // cowbell
 			play_metal(when, level * 0.2, 0.25, 500, [540, 800]);
 			return;
 		case 58: {   // vibraslap: a rattle
 			for (let i = 0; i < 6; i++)
-				play_noise(when + i * 0.03, level * 0.18 * (1 - i / 7), 0.025, 'bandpass', 2600, 3);
+				play_noise(when + i * 0.03, level * 0.11 * (1 - i / 7), 0.025, 'bandpass', 2600, 3);
 			return;
 		}
 	}
 	if (note >= 41 && note <= 50) {     // toms, low to high
 		const hz = 80 + (note - 41) * 22;
-		play_tone(when, level * 0.7, 0.3, hz * 1.6, hz, 0.12);
+		play_tone(when, level * 0.42, 0.26, hz * 1.6, hz, 0.12);
 		return;
 	}
 	play_noise(when, level * 0.2, 0.03, 'bandpass', 300 + note * 40);
@@ -397,8 +447,7 @@ function acid_note_on(channel, note, velocity, when) {
 	amp.gain.setValueAtTime(0.0001, when);
 	amp.gain.exponentialRampToValueAtTime(level, when + 0.003);
 	amp.gain.setTargetAtTime(level * 0.8, when + 0.003, 0.25);
-	osc.connect(filter).connect(amp).connect(mix);
-	send_to_delay(amp, 0.25);
+	osc.connect(filter).connect(amp).connect(bus(channel));
 	osc.start(when);
 	osc.stop(when + 60);
 	acid_voices.set(channel, { osc, amp, note, released_at: null });
@@ -447,7 +496,6 @@ function poly_note_on(role, channel, note, velocity, when) {
 		level *= 0.55;
 		amp.gain.linearRampToValueAtTime(level, when + 0.06);
 		release_seconds = 0.25;
-		send_to_delay(amp, 0.25);
 	}
 	else if (role === 'pluck') {
 		add_osc('square', 0);
@@ -457,7 +505,23 @@ function poly_note_on(role, channel, note, velocity, when) {
 		level *= 0.8;
 		amp.gain.exponentialRampToValueAtTime(level, when + 0.002);
 		amp.gain.setTargetAtTime(0.0001, when + 0.002, 0.12);
-		send_to_delay(amp, 0.9);
+	}
+	else if (role === 'bell') {
+		// two-operator FM: a sine modulating a sine 3.5 times lower, brightest at the start
+		add_osc('sine', 0);
+		const modulator = audio.createOscillator();
+		modulator.frequency.value = frequency * 3.5;
+		const depth = audio.createGain();
+		depth.gain.setValueAtTime(frequency * 2.5, when);
+		depth.gain.setTargetAtTime(frequency * 0.15, when, 0.18);
+		modulator.connect(depth).connect(oscillators[0].frequency);
+		modulator.start(when);
+		oscillators.push(modulator);
+		filter.frequency.value = 9000;
+		level *= 0.9;
+		amp.gain.exponentialRampToValueAtTime(level, when + 0.003);
+		amp.gain.setTargetAtTime(0.0001, when + 0.003, 0.45);
+		release_seconds = 0.5;
 	}
 	else {     // lead
 		add_osc('sawtooth', 0);
@@ -468,9 +532,8 @@ function poly_note_on(role, channel, note, velocity, when) {
 		level *= 0.5;
 		amp.gain.exponentialRampToValueAtTime(level, when + 0.005);
 		amp.gain.setTargetAtTime(level * 0.7, when + 0.005, 0.2);
-		send_to_delay(amp, 0.7);
 	}
-	filter.connect(amp).connect(mix);
+	filter.connect(amp).connect(bus(channel));
 	voices.set(channel + ':' + note, {
 		release(at) {
 			amp.gain.cancelScheduledValues(at);
@@ -926,6 +989,7 @@ function build_knobs() {
 		knob_elements.push(knob);
 		get_bank(bank_name).append(knob);
 	}
+	build_mix_knobs();
 	build_synth_knobs();
 	$('knob-section').hidden = false;
 	document.body.classList.add('has-drawer');
@@ -951,6 +1015,20 @@ const SYNTH_KNOBS = [
 	['Drive', 'drive', update_drive],
 	['Delay', 'delay', update_delay],
 ];
+
+// A level for each part (drums, and each channel the example names), to bring one up or drop it.
+function build_mix_knobs() {
+	const bank = get_bank('Mix');
+	const parts = [[DRUM_CHANNEL, 'Drums']];
+	for (const [channel, [role, part_name]] of Object.entries(example.voices || {}))
+		parts.push([Number(channel) - 1, part_name]);
+	for (const [channel, label] of parts) {
+		bank.append(make_knob(label, mix_level(channel), {
+			reset_to: 0.8,
+			on_set: (value) => set_mix_level(channel, value),
+		}));
+	}
+}
 
 function build_synth_knobs() {
 	const bank = get_bank('Synth');
@@ -1006,11 +1084,14 @@ function refresh_knobs() {
 }
 
 // ─── patches: save, load, download, upload ───────────────────────────────────
-// The example saves its patch to a file in the browser's memory (lost on reload). Save also
-// keeps a copy in this browser's storage, for Load next time; Download and Upload move it as
-// a .txt file.
+// The example saves its patch to a file in the browser's memory (lost on reload). Save keeps a
+// copy in this browser's storage, with the time; Load picks one of those (the newest 12 are
+// kept). Download and Upload move a patch as a .txt file, named with the time, so a new download
+// doesn't replace an old one.
 
-const PATCH_STORAGE_KEY = 'kipple-patch-' + name;
+const SAVED_PATCHES_KEY = 'kipple-patches-' + name;
+const OLD_PATCH_KEY = 'kipple-patch-' + name;     // one save, before there was a list
+const MAX_SAVED_PATCHES = 12;      // a patch can be 80 KB, and browsers keep about 5 MB
 
 function patch_status(text) {
 	$('patch-status').textContent = text;
@@ -1033,47 +1114,96 @@ function load_patch_text(text) {
 	return ok;
 }
 
-function save_patch() {
+// 2026-12-29 03:45:12, in local time
+function timestamp(date, separator = ' ', time_separator = ':') {
+	const two = (n) => String(n).padStart(2, '0');
+	return date.getFullYear() + '-' + two(date.getMonth() + 1) + '-' + two(date.getDate())
+		+ separator + two(date.getHours()) + time_separator + two(date.getMinutes())
+		+ time_separator + two(date.getSeconds());
+}
+
+function saved_patches() {
+	try {
+		const list = JSON.parse(localStorage.getItem(SAVED_PATCHES_KEY) || '[]');
+		const old = localStorage.getItem(OLD_PATCH_KEY);
+		if (old) {
+			list.push({ when: 'earlier', text: old });
+			localStorage.removeItem(OLD_PATCH_KEY);
+			localStorage.setItem(SAVED_PATCHES_KEY, JSON.stringify(list));
+		}
+		return list;
+	} catch (error) {
+		return [];
+	}
+}
+
+// The firmware's patch as it is now, or null.
+function current_patch() {
 	if (!kipple._kipple_patch_save()) {
 		patch_status('Save failed');
 		return null;
 	}
-	const text = read_patch_file();
-	try {
-		localStorage.setItem(PATCH_STORAGE_KEY, text);
-		patch_status('Saved in this browser');
-	} catch (error) {
-		patch_status('Saved (this browser won\'t keep it: use Download)');
-	}
-	return text;
+	return read_patch_file();
 }
 
-function load_saved_patch() {
-	let text = null;
-	try {
-		text = localStorage.getItem(PATCH_STORAGE_KEY);
-	} catch (error) {
-		text = null;
-	}
-	if (!text) {
-		patch_status('Nothing saved yet');
+function save_patch() {
+	const text = current_patch();
+	if (text === null)
 		return;
+	const when = timestamp(new Date());
+	const list = saved_patches();
+	list.unshift({ when, text });
+	// keep what fits: the newest first
+	for (let keep = Math.min(list.length, MAX_SAVED_PATCHES); keep > 0; keep--) {
+		try {
+			localStorage.setItem(SAVED_PATCHES_KEY, JSON.stringify(list.slice(0, keep)));
+			patch_status('Saved ' + when);
+			update_saved_list();
+			return;
+		} catch (error) {
+			// too big for the browser: drop the oldest and try again
+		}
 	}
-	if (load_patch_text(text))
-		patch_status('Loaded');
+	patch_status('This browser won\'t keep it: use Download');
+}
+
+function update_saved_list() {
+	const select = $('patch-load');
+	select.textContent = '';
+	const list = saved_patches();
+	const title = document.createElement('option');
+	title.value = '';
+	title.textContent = list.length ? 'Load…' : 'Load (nothing saved)';
+	select.append(title);
+	list.forEach((patch, index) => {
+		const option = document.createElement('option');
+		option.value = String(index);
+		option.textContent = patch.when;
+		select.append(option);
+	});
+	select.value = '';
+}
+
+function load_saved_patch(index) {
+	const patch = saved_patches()[index];
+	if (!patch)
+		return;
+	if (load_patch_text(patch.text))
+		patch_status('Loaded ' + patch.when);
 	else
 		patch_status('Load failed');
 }
 
 function download_patch() {
-	const text = save_patch();
+	const text = current_patch();
 	if (text === null)
 		return;
 	const link = document.createElement('a');
 	link.href = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-	link.download = 'kipple-' + name + '-patch.txt';
+	link.download = 'kipple-' + name + '-' + timestamp(new Date(), '-', '') + '.txt';
 	link.click();
 	setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+	patch_status('Downloaded ' + link.download);
 }
 
 async function upload_patch(file) {
@@ -1089,19 +1219,25 @@ function build_patch() {
 		return;
 	if (kipple.UTF8ToString(kipple._kipple_patch_file()) === '')
 		return;
-	const buttons = [
-		['Save', save_patch],
-		['Load', load_saved_patch],
-		['Download', download_patch],
-		['Upload', () => $('patch-upload').click()],
-	];
-	for (const [label, action] of buttons) {
+	const add_button = (label, action) => {
 		const button = document.createElement('button');
 		button.textContent = label;
 		button.addEventListener('pointerdown', (event) => event.preventDefault());    // no focus
 		button.addEventListener('click', action);
 		$('patch-buttons').append(button);
-	}
+	};
+	add_button('Save', save_patch);
+	const select = document.createElement('select');
+	select.id = 'patch-load';
+	select.addEventListener('change', () => {
+		if (select.value !== '')
+			load_saved_patch(Number(select.value));
+		select.value = '';
+	});
+	$('patch-buttons').append(select);
+	add_button('Download', download_patch);
+	add_button('Upload', () => $('patch-upload').click());
+	update_saved_list();
 	$('patch-upload').addEventListener('change', (event) => {
 		const file = event.target.files[0];
 		event.target.value = '';
