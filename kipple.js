@@ -34,7 +34,8 @@ const EXAMPLES = {
 		title: '06 sequencers',
 		voices: {
 			1: ['lead', 'TM 1'], 2: ['pad', 'Chords'], 3: ['acid', 'Bass'], 5: ['pluck', 'Arps'],
-			6: ['bell', 'TM 2'], 7: ['pluck', 'TM 3'], 8: ['acid', 'TM 4'],
+			// the extra Turing machines start quieter, under the main parts
+			6: ['bell', 'TM 2', 0.6], 7: ['pluck', 'TM 3', 0.6], 8: ['acid', 'TM 4', 0.55],
 		},
 		description: 'All of seqlib, with knobs, in A minor with an acid bass. Rhythm knobs set each part\'s density (drums, toms, hats, cymbals, bass, chords, arps), swing and mutation; Turing knobs set how much each of the four Turing machines mutates; Harmony knobs move the key, scale and chords, and everything follows. User knobs are free: assign them on a parameter\'s page, or select a slot\'s L, push and turn one. Mix sets each part\'s level, and Synth shapes the acid voice. The Arrange pages edit the progression.',
 		screen: true,
@@ -169,7 +170,7 @@ function voice_role(channel) {
 
 const DELAY_SEND = { acid: 0.25, pad: 0.25, pluck: 0.9, lead: 0.7, bell: 0.6, drums: 0 };
 const MIX_KEY = 'kipple-mix-' + name;
-const mix_levels = {};      // channel (from 0) -> 0..1; 0.8 is as it comes
+const mix_levels = {};      // channel (from 0) -> 0..1, as the knob was set; 0.8 is as it comes
 try {
 	Object.assign(mix_levels, JSON.parse(localStorage.getItem(MIX_KEY) || '{}'));
 } catch (error) {
@@ -177,10 +178,18 @@ try {
 }
 const buses = new Map();    // channel -> { level, send }
 
+// Where a part's Mix knob starts: [role, name, level] in example.voices, or 0.8.
+function default_mix_level(channel) {
+	const voice = example.voices && example.voices[channel + 1];
+	if (voice && voice.length > 2)
+		return voice[2];
+	return 0.8;
+}
+
 function mix_level(channel) {
 	if (channel in mix_levels)
 		return mix_levels[channel];
-	return 0.8;
+	return default_mix_level(channel);
 }
 
 function bus_gain(channel) {
@@ -1024,7 +1033,7 @@ function build_mix_knobs() {
 		parts.push([Number(channel) - 1, part_name]);
 	for (const [channel, label] of parts) {
 		bank.append(make_knob(label, mix_level(channel), {
-			reset_to: 0.8,
+			reset_to: default_mix_level(channel),
 			on_set: (value) => set_mix_level(channel, value),
 		}));
 	}
