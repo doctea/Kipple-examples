@@ -21,7 +21,7 @@ and each example's source on the page.
 | [03_modulated_drums](examples/03_modulated_drums/main.cpp) | The drums, with an LFO and a pot changing how busy they are | ✓ | ✓ | ✓ | ✓ | | |
 | [04_menu](examples/04_menu/main.cpp) | The chords, with a screen to change tempo, key and scale | ✓ | ✓ | | | ✓ | |
 | [05_everything](examples/05_everything/main.cpp) | Modulated drums with a menu, saving settings to flash | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| [06_sequencers](examples/06_sequencers/main.cpp) | A tour of seqlib: Euclidean patterns and their pages, a Turing machine, FlexiArps following an arranged chord progression, shuffle, a dozen modulation sources, knobs for density and harmony, held notes that follow key changes, and saving patches. Uses midihelpers' real clock (uClock) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| [06_sequencers](examples/06_sequencers/main.cpp) | A tour of seqlib: Euclidean patterns and their pages, a Turing machine, FlexiArps following an arranged chord progression, four Turing machine tracks, shuffle, a dozen modulation sources, knobs for each part's density, the Turing machines, harmony and free assignment, held notes that follow key changes, and saving patches. Uses midihelpers' real clock (uClock) | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 | [07_modulation](examples/07_modulation/main.cpp) | The parameters library on its own: an acid line whose pitch, velocity, note length and density are moved by an LFO, random values and knobs. Shows your own parameters, slot modes, sum and multiply, sample & hold, and the menus for all of it | ✓ | ✓ | | ✓ | ✓ | |
 
 What the libraries do:
