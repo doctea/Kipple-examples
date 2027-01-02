@@ -72,7 +72,7 @@ void loop() {
 		if (!chords_on || !is_bpm_on_bar(ticks))
 			continue;
 		const Step &step = progression[BPM_CURRENT_BAR % 4];
-		const int8_t root = 48 + quantise_get_root_pitch_for_degree(step.degree, key_root, key_scale);
+		const int8_t root = player.get_harmony().degree_pitch(step.degree, 4);
 		player.stop_chord();
 		player.play_chord(root, CHORD::TRIAD, step.inversion);
 	}
