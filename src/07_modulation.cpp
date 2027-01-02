@@ -198,7 +198,10 @@ void on_step() {
 	stop_note();
 	if (random(1000) >= density * 1000.0f)
 		return;
-	playing_note = quantise_pitch_to_scale(LOWEST_NOTE + pitch, SCALE_ROOT_C, SCALE_PHRYGIAN);
+	harmony_t harmony;
+	harmony.scale.scale_number = SCALE_PHRYGIAN;
+	harmony.scale.root_note = SCALE_ROOT_C;
+	playing_note = snap_pitch(LOWEST_NOTE + pitch, harmony.scale_tones());
 	midi_out.sendNoteOn(playing_note, velocity, CHANNEL);
 
 	uint32_t length = (uint32_t)(gate * TICKS_PER_STEP + 0.5f);
